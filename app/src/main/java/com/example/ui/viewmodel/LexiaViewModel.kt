@@ -281,6 +281,7 @@ class LexiaViewModel(
     val snackBarMessage: StateFlow<String?> = _snackBarMessage.asStateFlow()
 
     init {
+        SecurityManager.initWithContext(application)
         viewModelScope.launch {
             repository.seedNormativeCatalogIfNeeded()
             loadAllLaws()
@@ -293,21 +294,28 @@ class LexiaViewModel(
         val firebaseUser = Firebase.auth.currentUser
         if (firebaseUser == null || currentUserId.isBlank()) return
 
+        val savedRoleName = SecurityManager.getSavedPlatformRole(getApplication(), firebaseUser.uid)
+        val initialRole = PlatformRole.entries.firstOrNull { it.name == savedRoleName } ?: _platformRole.value
+        _platformRole.value = initialRole
+
         viewModelScope.launch {
             val synced = repository.syncUserProfile(
                 uid = firebaseUser.uid,
                 nombre = firebaseUser.displayName ?: "Profesional LexiaPy",
                 email = firebaseUser.email ?: "usuario@lexiapy.py",
-                rol = _platformRole.value.label
+                rol = initialRole.label
             )
-            _platformRole.value = PlatformRole.entries.firstOrNull {
+            val resolvedRole = PlatformRole.entries.firstOrNull {
+                it.name == savedRoleName
+            } ?: PlatformRole.entries.firstOrNull {
                 it.label.equals(synced.rol, ignoreCase = true)
             } ?: PlatformRole.ABOGADO
+            _platformRole.value = resolvedRole
             repository.recordAudit(
                 userId = firebaseUser.uid,
                 accion = "INICIO_SESION",
                 modulo = "AUTENTICACION",
-                detalle = "Sesión Google verificada (${synced.email}) • Rol: ${synced.rol}"
+                detalle = "Sesión Google verificada (${synced.email}) • Rol: ${resolvedRole.label}"
             )
         }
 
@@ -316,11 +324,17 @@ class LexiaViewModel(
         observeRemoteStream(repository.observeRemoteCases()) { repository.cacheRemoteCases(it) }
         observeRemoteStream(repository.observeRemoteDocuments()) { repository.cacheRemoteDocuments(it) }
         observeRemoteStream(repository.observeRemoteEvents()) { repository.cacheRemoteEvents(it) }
+        observeRemoteStream(repository.observeRemoteConversations()) { (convs, msgs) ->
+            repository.cacheRemoteConversations(convs, msgs)
+        }
+        observeRemoteStream(repository.observeRemoteContractAnalyses()) { (analyses, findings) ->
+            repository.cacheRemoteContractAnalyses(analyses, findings)
+        }
     }
 
     private fun <T> observeRemoteStream(
-        flow: kotlinx.coroutines.flow.Flow<List<T>>?,
-        onItems: suspend (List<T>) -> Unit
+        flow: kotlinx.coroutines.flow.Flow<T>?,
+        onItems: suspend (T) -> Unit
     ) {
         if (flow == null) return
         viewModelScope.launch {
@@ -370,6 +384,7 @@ class LexiaViewModel(
 
     fun setPlatformRole(role: PlatformRole) {
         _platformRole.value = role
+        SecurityManager.savePlatformRole(getApplication(), currentUserId, role.name)
         if (role == PlatformRole.CLIENTE) {
             _userProfile.value = UserProfile.CIUDADANO
         }
@@ -581,7 +596,7 @@ class LexiaViewModel(
                             citations = citations,
                             isStructured = true,
                             structuredAnswer = answer,
-                            modelUsed = "Gemini 3.8 Flash · Dictamen JSON",
+                            modelUsed = "Gemini 4 Hydrogen · Dictamen JSON",
                             isError = false
                         )
                     }
@@ -710,7 +725,7 @@ class LexiaViewModel(
             )
             _citationVerificationState.value = CitationVerificationDialogState(
                 messageId = message.id,
-                modelUsed = message.modelUsed.ifBlank { "Gemini 3.8 Flash" },
+                modelUsed = message.modelUsed.ifBlank { "Gemini 4 Hydrogen" },
                 items = results
             )
             repository.recordAudit(
@@ -782,6 +797,7 @@ class LexiaViewModel(
     }
 
     fun saveConversationToCase(caseId: String, customTitle: String) {
+        if (!canEditData()) return
         val conversationMessages = _chatMessages.value.filter { it.id != "welcome-01" && !it.isError }
         if (conversationMessages.isEmpty()) {
             showFeedback("No hay mensajes en la consulta para guardar.")
@@ -1144,6 +1160,7 @@ class LexiaViewModel(
     }
 
     fun analyzeContractText(documentId: String, documentName: String, contractText: String) {
+        if (!canEditData()) return
         if (_isAnalyzingContract.value) return
         viewModelScope.launch {
             _isAnalyzingContract.value = true
@@ -1159,8 +1176,13 @@ class LexiaViewModel(
     }
 
     fun analyzeContractFromUri(context: Context, caseId: String, uri: Uri) {
+        if (!canEditData()) return
+        if (_isAnalyzingContract.value) return
         viewModelScope.launch {
-            val imported = DocumentFileHelper.importDocumentFromUri(context, uri)
+            _isAnalyzingContract.value = true
+            val imported = withContext(Dispatchers.IO) {
+                DocumentFileHelper.importDocumentFromUri(context, uri)
+            }
             imported.onSuccess { file ->
                 val doc = DocumentEntity(
                     id = UUID.randomUUID().toString(),
@@ -1174,12 +1196,38 @@ class LexiaViewModel(
                     sha256Hash = file.sha256Hash
                 )
                 repository.saveDocument(doc, isUpdate = false)
-                if (file.docType == "PDF") {
-                    showFeedback("PDF adjuntado (${file.pageCount} pág.). Para análisis automático pegue el texto o suba un DOCX/TXT.")
+
+                val analysisRes = if (file.docType == "PDF") {
+                    val pdfBytes = withContext(Dispatchers.IO) {
+                        java.io.File(file.localFilePath)
+                            .takeIf { it.exists() && it.length() in 1L..12_000_000L }
+                            ?.readBytes()
+                    }
+                    if (pdfBytes != null) {
+                        repository.analyzeAndSaveContractBinary(
+                            documentId = doc.id,
+                            documentName = file.displayName,
+                            binaryBytes = pdfBytes,
+                            mimeType = "application/pdf"
+                        )
+                    } else if (file.extractedText.isNotBlank()) {
+                        repository.analyzeAndSaveContract(doc.id, file.displayName, file.extractedText)
+                    } else {
+                        Result.failure(IllegalStateException("El PDF excede 12 MB para análisis automático."))
+                    }
                 } else {
-                    analyzeContractText(doc.id, file.displayName, file.extractedText)
+                    repository.analyzeAndSaveContract(doc.id, file.displayName, file.extractedText)
+                }
+
+                _isAnalyzingContract.value = false
+                analysisRes.onSuccess { (analysis, findings) ->
+                    _selectedAnalysisId.value = analysis.id
+                    showFeedback("Contrato '${file.displayName}' analizado: Riesgo ${analysis.riesgoGeneral} (${findings.size} hallazgos)")
+                }.onFailure { err ->
+                    showFeedback("Archivo guardado en el expediente, pero falló el análisis IA: ${err.localizedMessage}")
                 }
             }.onFailure { err ->
+                _isAnalyzingContract.value = false
                 showFeedback("No se pudo leer el contrato: ${err.localizedMessage}")
             }
         }
@@ -1335,6 +1383,26 @@ class LexiaViewModel(
             repository.recordAudit(currentUserId, "BLOQUEAR_BOVEDA", "SEGURIDAD", "Bóveda bloqueada manualmente")
         }
         showFeedback("Bóveda judicial bloqueada")
+    }
+
+    fun changeVaultPin(currentPin: String, newPin: String): Boolean {
+        val updated = SecurityManager.updatePin(getApplication(), currentPin, newPin)
+        viewModelScope.launch {
+            repository.recordAudit(
+                userId = currentUserId,
+                accion = if (updated) "CAMBIAR_PIN_BOVEDA" else "CAMBIO_PIN_FALLIDO",
+                modulo = "SEGURIDAD",
+                detalle = if (updated) "PIN de bóveda actualizado con SHA-256" else "Intento fallido de cambio de PIN"
+            )
+        }
+        if (updated) showFeedback("PIN de bóveda actualizado")
+        return updated
+    }
+
+    suspend fun clearLocalDataForSignOut() {
+        ttsPlayer.stop()
+        chatStreamJob?.cancel()
+        repository.clearLocalUserData()
     }
 
     // --- Export Reports (Real Binary PDF & CSV Excel) ---

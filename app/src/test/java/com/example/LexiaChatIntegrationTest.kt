@@ -279,5 +279,8 @@ class LexiaChatIntegrationTest {
         composeRule.onNodeWithTag("chat_attach_button").performClick()
         composeRule.onNodeWithText("Desde el dispositivo").assertIsDisplayed()
         composeRule.onNodeWithText("Desde el almacenamiento").assertIsDisplayed()
+
+        // Verify mandatory AI disclaimer strip (Sección V)
+        composeRule.onNodeWithTag("chat_ai_disclaimer").assertIsDisplayed()
     }
 }

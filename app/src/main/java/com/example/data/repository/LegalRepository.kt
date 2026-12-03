@@ -98,6 +98,10 @@ class LegalRepository(
     fun observeRemoteCases(): Flow<List<CaseEntity>>? = firestore?.observeCases()
     fun observeRemoteDocuments(): Flow<List<DocumentEntity>>? = firestore?.observeDocuments()
     fun observeRemoteEvents(): Flow<List<DeadlineEntity>>? = firestore?.observeEvents()
+    fun observeRemoteConversations(): Flow<Pair<List<ConversationEntity>, List<MessageEntity>>>? =
+        firestore?.observeConversationsWithMessages()
+    fun observeRemoteContractAnalyses(): Flow<Pair<List<ContractAnalysisEntity>, List<ContractFindingEntity>>>? =
+        firestore?.observeContractAnalysesWithFindings()
 
     suspend fun cacheRemoteClients(items: List<ClientEntity>) {
         items.forEach { dao.insertClient(it) }
@@ -113,6 +117,23 @@ class LegalRepository(
 
     suspend fun cacheRemoteEvents(items: List<DeadlineEntity>) {
         if (items.isNotEmpty()) dao.insertDeadlines(items)
+    }
+
+    suspend fun cacheRemoteConversations(conversations: List<ConversationEntity>, messages: List<MessageEntity>) {
+        if (conversations.isNotEmpty()) dao.insertConversations(conversations)
+        if (messages.isNotEmpty()) dao.insertMessages(messages)
+    }
+
+    suspend fun cacheRemoteContractAnalyses(
+        analyses: List<ContractAnalysisEntity>,
+        findings: List<ContractFindingEntity>
+    ) {
+        analyses.forEach { dao.insertContractAnalysis(it) }
+        if (findings.isNotEmpty()) dao.insertFindings(findings)
+    }
+
+    suspend fun clearLocalUserData() {
+        dao.clearUserScopedData()
     }
 
     // --- Clients / CRM ---
@@ -428,6 +449,51 @@ class LegalRepository(
             accion = "ANALISIS_CONTRATO",
             modulo = "ANALISIS_CONTRATOS",
             detalle = "Análisis de '$documentName' • Riesgo: ${output.overallRisk} (${findingEntities.size} hallazgos)"
+        )
+
+        return Result.success(analysisEntity to findingEntities)
+    }
+
+    suspend fun analyzeAndSaveContractBinary(
+        documentId: String,
+        documentName: String,
+        binaryBytes: ByteArray,
+        mimeType: String
+    ): Result<Pair<ContractAnalysisEntity, List<ContractFindingEntity>>> {
+        val aiResult: Result<ContractAnalysisOutput> =
+            aiService.analyzeContractBinary(documentName, binaryBytes, mimeType)
+        val output = aiResult.getOrElse { return Result.failure(it) }
+
+        val analysisId = UUID.randomUUID().toString()
+        val analysisEntity = ContractAnalysisEntity(
+            id = analysisId,
+            documentoId = documentId,
+            nombreDocumento = documentName,
+            riesgoGeneral = output.overallRisk,
+            resumen = output.summary,
+            recomendaciones = output.recommendations,
+            revisadoPorAbogado = false
+        )
+        val findingEntities = output.findings.map { f ->
+            ContractFindingEntity(
+                id = UUID.randomUUID().toString(),
+                analisisId = analysisId,
+                tipo = f.findingType,
+                nivelRiesgo = f.riskLevel,
+                clausulaFragmento = f.clauseExcerpt,
+                descripcion = f.description
+            )
+        }
+
+        dao.insertContractAnalysis(analysisEntity)
+        dao.insertFindings(findingEntities)
+        firestore?.saveContractAnalysis(analysisEntity, findingEntities)
+
+        recordAudit(
+            userId = "local",
+            accion = "ANALISIS_CONTRATO_PDF",
+            modulo = "ANALISIS_CONTRATOS",
+            detalle = "Análisis PDF de '$documentName' • Riesgo: ${output.overallRisk} (${findingEntities.size} hallazgos)"
         )
 
         return Result.success(analysisEntity to findingEntities)

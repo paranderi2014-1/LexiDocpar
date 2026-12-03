@@ -34,11 +34,36 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import com.example.data.model.PlatformRole
+import com.example.data.repository.LegalConsentPreferences
 import com.example.data.security.NotificationHelper
 import com.example.data.security.configureAppCheck
+import com.example.ui.components.LegalFrameworkDialog
 import com.example.ui.components.LexiaBottomNavigationBar
+import com.example.ui.components.LexiaCardBorder
 import com.example.ui.components.LexiaNavigationRail
 import com.example.ui.components.LexiaTopBar
+import com.example.ui.components.MandatoryLegalConsentDialog
 import com.example.ui.components.SecurityDialog
 import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.AuthScreen
@@ -47,13 +72,23 @@ import com.example.ui.screens.CasesScreen
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.LawSearchScreen
 import com.example.ui.screens.signOutWithCredentialManager
+import com.example.ui.theme.CormorantGaramondFamily
+import com.example.ui.theme.GoldPrimary
+import com.example.ui.theme.GoldSoft
+import com.example.ui.theme.GoldTextInk
 import com.example.ui.theme.LexiaPyTheme
+import com.example.ui.theme.LocalLexiaIsDark
+import com.example.ui.theme.StatusUrgent
+import com.example.ui.theme.StatusUrgentBright
 import com.example.ui.theme.ThemePreferences
 import com.example.ui.viewmodel.LexiaViewModel
 import com.example.ui.viewmodel.ScreenDestination
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -133,7 +168,21 @@ fun LexiaMainApp(
     val allDocuments by viewModel.allDocuments.collectAsStateWithLifecycle()
     val contractAnalyses by viewModel.contractAnalyses.collectAsStateWithLifecycle()
 
+    var hasAcceptedLegalPolicy by remember(context, viewModel.currentUserId) {
+        mutableStateOf(LegalConsentPreferences.hasAcceptedCurrentPolicy(context))
+    }
+    var showLegalFrameworkDialog by remember { mutableStateOf(false) }
+
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val performCleanSignOut: () -> Unit = {
+        scope.launch {
+            withContext(NonCancellable) {
+                viewModel.clearLocalDataForSignOut()
+            }
+            signOutWithCredentialManager(credentialManager, scope)
+        }
+    }
 
     LaunchedEffect(snackBarMessage) {
         snackBarMessage?.let {
@@ -277,119 +326,146 @@ fun LexiaMainApp(
                             }
 
                             ScreenDestination.CASES -> {
-                                val searchQuery by viewModel.caseSearchQuery.collectAsStateWithLifecycle()
-                                val statusFilter by viewModel.caseStatusFilter.collectAsStateWithLifecycle()
-                                val selectedCase by viewModel.selectedCaseDetail.collectAsStateWithLifecycle()
-                                val showNewCaseDialog by viewModel.showNewCaseDialog.collectAsStateWithLifecycle()
-                                val caseDocuments by viewModel.selectedCaseDocuments.collectAsStateWithLifecycle()
-                                val caseConversations by viewModel.selectedCaseConversations.collectAsStateWithLifecycle()
-                                val templates by viewModel.templates.collectAsStateWithLifecycle()
-                                val selectedFindings by viewModel.selectedAnalysisFindings.collectAsStateWithLifecycle()
-                                val isAnalyzingContract by viewModel.isAnalyzingContract.collectAsStateWithLifecycle()
-                                val isGeneratingDocument by viewModel.isGeneratingDocument.collectAsStateWithLifecycle()
+                                if (!isVaultUnlocked) {
+                                    VaultLockedOverlay(
+                                        sectionTitle = "Bóveda de Expedientes y CRM",
+                                        onUnlockWithPin = { pin -> viewModel.verifyPinAndUnlockVault(pin) }
+                                    )
+                                } else {
+                                    val searchQuery by viewModel.caseSearchQuery.collectAsStateWithLifecycle()
+                                    val statusFilter by viewModel.caseStatusFilter.collectAsStateWithLifecycle()
+                                    val selectedCase by viewModel.selectedCaseDetail.collectAsStateWithLifecycle()
+                                    val showNewCaseDialog by viewModel.showNewCaseDialog.collectAsStateWithLifecycle()
+                                    val caseDocuments by viewModel.selectedCaseDocuments.collectAsStateWithLifecycle()
+                                    val caseConversations by viewModel.selectedCaseConversations.collectAsStateWithLifecycle()
+                                    val templates by viewModel.templates.collectAsStateWithLifecycle()
+                                    val selectedFindings by viewModel.selectedAnalysisFindings.collectAsStateWithLifecycle()
+                                    val isAnalyzingContract by viewModel.isAnalyzingContract.collectAsStateWithLifecycle()
+                                    val isGeneratingDocument by viewModel.isGeneratingDocument.collectAsStateWithLifecycle()
 
-                                CasesScreen(
-                                    cases = cases,
-                                    clients = clients,
-                                    caseDocuments = caseDocuments,
-                                    caseConversations = caseConversations,
-                                    templates = templates,
-                                    contractAnalyses = contractAnalyses,
-                                    selectedFindings = selectedFindings,
-                                    isAnalyzingContract = isAnalyzingContract,
-                                    isGeneratingDocument = isGeneratingDocument,
-                                    searchQuery = searchQuery,
-                                    statusFilter = statusFilter,
-                                    selectedCase = selectedCase,
-                                    showNewCaseDialog = showNewCaseDialog,
-                                    onSearchChanged = { viewModel.onCaseSearchQueryChanged(it) },
-                                    onStatusFilterSelected = { viewModel.onCaseStatusFilterSelected(it) },
-                                    onSelectCase = { viewModel.selectCaseDetail(it) },
-                                    onOpenNewCaseDialog = { viewModel.openNewCaseDialog() },
-                                    onCloseNewCaseDialog = { viewModel.closeNewCaseDialog() },
-                                    onCreateCase = { caseNumber, title, court, secretary, judge, clientId, clientName, counterparty, field, status, notes ->
-                                        viewModel.createNewCase(
-                                            caseNumber = caseNumber,
-                                            title = title,
-                                            court = court,
-                                            secretary = secretary,
-                                            judge = judge,
-                                            clientId = clientId,
-                                            clientName = clientName,
-                                            counterparty = counterparty,
-                                            field = field,
-                                            status = status,
-                                            notes = notes
-                                        )
-                                    },
-                                    onCloseCase = { viewModel.closeCase(it) },
-                                    onDeleteCase = { viewModel.deleteCase(it) },
-                                    onSaveClient = { id, nombre, apellido, doc, tel, mail, dir, tipo, hon, crm ->
-                                        viewModel.saveClient(id, nombre, apellido, doc, tel, mail, dir, tipo, hon, crm)
-                                    },
-                                    onDeleteClient = { viewModel.deleteClient(it) },
-                                    onAttachDocument = { caseId, uri -> viewModel.attachDocumentToCase(context, caseId, uri) },
-                                    onGenerateDocument = { caseItem, tpl, vars, name, useAi ->
-                                        viewModel.generateDocumentFromTemplate(caseItem, tpl, vars, name, useAi)
-                                    },
-                                    onSaveDocumentVersion = { doc, content -> viewModel.createNewDocumentVersion(doc, content) },
-                                    onRestoreDocumentVersion = { doc, maxVer -> viewModel.restoreDocumentVersion(doc, maxVer) },
-                                    onApproveDocument = { viewModel.approveDocument(it) },
-                                    onDeleteDocument = { viewModel.deleteDocument(it) },
-                                    onExportDocPdf = { viewModel.exportDocumentPdf(context, it) },
-                                    onExportDocx = { viewModel.exportDocumentDocx(context, it) },
-                                    onSelectAnalysis = { viewModel.selectAnalysis(it) },
-                                    onAnalyzeContractText = { docId, docName, text ->
-                                        viewModel.analyzeContractText(docId, docName, text)
-                                    },
-                                    onMarkContractReviewed = { viewModel.markContractReviewed(it) }
-                                )
+                                    CasesScreen(
+                                        cases = cases,
+                                        clients = clients,
+                                        caseDocuments = caseDocuments,
+                                        caseConversations = caseConversations,
+                                        templates = templates,
+                                        contractAnalyses = contractAnalyses,
+                                        selectedFindings = selectedFindings,
+                                        isAnalyzingContract = isAnalyzingContract,
+                                        isGeneratingDocument = isGeneratingDocument,
+                                        searchQuery = searchQuery,
+                                        statusFilter = statusFilter,
+                                        selectedCase = selectedCase,
+                                        showNewCaseDialog = showNewCaseDialog,
+                                        onSearchChanged = { viewModel.onCaseSearchQueryChanged(it) },
+                                        onStatusFilterSelected = { viewModel.onCaseStatusFilterSelected(it) },
+                                        onSelectCase = { viewModel.selectCaseDetail(it) },
+                                        onOpenNewCaseDialog = { viewModel.openNewCaseDialog() },
+                                        onCloseNewCaseDialog = { viewModel.closeNewCaseDialog() },
+                                        onCreateCase = { caseNumber, title, court, secretary, judge, clientId, clientName, counterparty, field, status, notes ->
+                                            viewModel.createNewCase(
+                                                caseNumber = caseNumber,
+                                                title = title,
+                                                court = court,
+                                                secretary = secretary,
+                                                judge = judge,
+                                                clientId = clientId,
+                                                clientName = clientName,
+                                                counterparty = counterparty,
+                                                field = field,
+                                                status = status,
+                                                notes = notes
+                                            )
+                                        },
+                                        onCloseCase = { viewModel.closeCase(it) },
+                                        onDeleteCase = { viewModel.deleteCase(it) },
+                                        onSaveClient = { id, nombre, apellido, doc, tel, mail, dir, tipo, hon, crm ->
+                                            viewModel.saveClient(id, nombre, apellido, doc, tel, mail, dir, tipo, hon, crm)
+                                        },
+                                        onDeleteClient = { viewModel.deleteClient(it) },
+                                        onAttachDocument = { caseId, uri -> viewModel.attachDocumentToCase(context, caseId, uri) },
+                                        onGenerateDocument = { caseItem, tpl, vars, name, useAi ->
+                                            viewModel.generateDocumentFromTemplate(caseItem, tpl, vars, name, useAi)
+                                        },
+                                        onSaveDocumentVersion = { doc, content -> viewModel.createNewDocumentVersion(doc, content) },
+                                        onRestoreDocumentVersion = { doc, maxVer -> viewModel.restoreDocumentVersion(doc, maxVer) },
+                                        onApproveDocument = { viewModel.approveDocument(it) },
+                                        onDeleteDocument = { viewModel.deleteDocument(it) },
+                                        onExportDocPdf = { viewModel.exportDocumentPdf(context, it) },
+                                        onExportDocx = { viewModel.exportDocumentDocx(context, it) },
+                                        onSelectAnalysis = { viewModel.selectAnalysis(it) },
+                                        onAnalyzeContractText = { docId, docName, text ->
+                                            viewModel.analyzeContractText(docId, docName, text)
+                                        },
+                                        onMarkContractReviewed = { viewModel.markContractReviewed(it) },
+                                        onAnalyzeContractFromUri = { caseId, uri ->
+                                            viewModel.analyzeContractFromUri(context, caseId, uri)
+                                        },
+                                        isReadOnly = platformRole == PlatformRole.CLIENTE
+                                    )
+                                }
                             }
 
                             ScreenDestination.CALENDAR -> {
-                                val showNewDeadlineDialog by viewModel.showNewDeadlineDialog.collectAsStateWithLifecycle()
+                                if (!isVaultUnlocked) {
+                                    VaultLockedOverlay(
+                                        sectionTitle = "Agenda y Plazos Procesales",
+                                        onUnlockWithPin = { pin -> viewModel.verifyPinAndUnlockVault(pin) }
+                                    )
+                                } else {
+                                    val showNewDeadlineDialog by viewModel.showNewDeadlineDialog.collectAsStateWithLifecycle()
 
-                                CalendarScreen(
-                                    deadlines = deadlines,
-                                    cases = cases,
-                                    alerts = alerts,
-                                    showNewDeadlineDialog = showNewDeadlineDialog,
-                                    onOpenNewDeadlineDialog = { viewModel.openNewDeadlineDialog() },
-                                    onCloseNewDeadlineDialog = { viewModel.closeNewDeadlineDialog() },
-                                    onCreateDeadline = { caseId, caseTitle, title, description, eventType, businessDays, isFatal, reminderDays, reminderHour ->
-                                        viewModel.createNewDeadline(
-                                            context = context,
-                                            caseId = caseId,
-                                            caseTitle = caseTitle,
-                                            title = title,
-                                            description = description,
-                                            eventType = eventType,
-                                            businessDays = businessDays,
-                                            isFatal = isFatal,
-                                            reminderDaysBefore = reminderDays,
-                                            reminderHour = reminderHour
-                                        )
-                                    },
-                                    onDispatchPendingAlerts = { viewModel.dispatchPendingAlerts(context) },
-                                    onToggleDeadline = { viewModel.toggleDeadline(it) },
-                                    onDeleteDeadline = { viewModel.deleteDeadline(it) }
-                                )
+                                    CalendarScreen(
+                                        deadlines = deadlines,
+                                        cases = cases,
+                                        alerts = alerts,
+                                        showNewDeadlineDialog = showNewDeadlineDialog,
+                                        onOpenNewDeadlineDialog = { viewModel.openNewDeadlineDialog() },
+                                        onCloseNewDeadlineDialog = { viewModel.closeNewDeadlineDialog() },
+                                        onCreateDeadline = { caseId, caseTitle, title, description, eventType, businessDays, isFatal, reminderDays, reminderHour ->
+                                            viewModel.createNewDeadline(
+                                                context = context,
+                                                caseId = caseId,
+                                                caseTitle = caseTitle,
+                                                title = title,
+                                                description = description,
+                                                eventType = eventType,
+                                                businessDays = businessDays,
+                                                isFatal = isFatal,
+                                                reminderDaysBefore = reminderDays,
+                                                reminderHour = reminderHour
+                                            )
+                                        },
+                                        onDispatchPendingAlerts = { viewModel.dispatchPendingAlerts(context) },
+                                        onToggleDeadline = { viewModel.toggleDeadline(it) },
+                                        onDeleteDeadline = { viewModel.deleteDeadline(it) },
+                                        isReadOnly = platformRole == PlatformRole.CLIENTE
+                                    )
+                                }
                             }
 
                             ScreenDestination.ANALYTICS -> {
-                                val auditLogs by viewModel.securityAuditLog.collectAsStateWithLifecycle()
+                                if (!isVaultUnlocked) {
+                                    VaultLockedOverlay(
+                                        sectionTitle = "Analítica BI y Auditoría",
+                                        onUnlockWithPin = { pin -> viewModel.verifyPinAndUnlockVault(pin) }
+                                    )
+                                } else {
+                                    val auditLogs by viewModel.securityAuditLog.collectAsStateWithLifecycle()
 
-                                AnalyticsScreen(
-                                    cases = cases,
-                                    clients = clients,
-                                    documents = allDocuments,
-                                    deadlines = deadlines,
-                                    alerts = alerts,
-                                    contractAnalyses = contractAnalyses,
-                                    auditLogs = auditLogs,
-                                    onExportExcel = { ctx -> viewModel.exportExcel(ctx) },
-                                    onExportPdf = { ctx -> viewModel.exportPrintablePdf(ctx) }
-                                )
+                                    AnalyticsScreen(
+                                        cases = cases,
+                                        clients = clients,
+                                        documents = allDocuments,
+                                        deadlines = deadlines,
+                                        alerts = alerts,
+                                        contractAnalyses = contractAnalyses,
+                                        auditLogs = auditLogs,
+                                        onExportExcel = { ctx -> viewModel.exportExcel(ctx) },
+                                        onExportPdf = { ctx -> viewModel.exportPrintablePdf(ctx) },
+                                        onOpenLegalFramework = { showLegalFrameworkDialog = true }
+                                    )
+                                }
                             }
                         }
                     }
@@ -410,8 +486,112 @@ fun LexiaMainApp(
             onLockVault = { viewModel.lockVault() },
             onSignOut = {
                 viewModel.closeSecurityDialog()
-                signOutWithCredentialManager(credentialManager, scope)
+                performCleanSignOut()
+            },
+            onChangeVaultPin = { currentPin, newPin -> viewModel.changeVaultPin(currentPin, newPin) },
+            onOpenLegalFramework = {
+                viewModel.closeSecurityDialog()
+                showLegalFrameworkDialog = true
             }
         )
+    }
+
+    if (showLegalFrameworkDialog) {
+        LegalFrameworkDialog(
+            onDismiss = { showLegalFrameworkDialog = false }
+        )
+    }
+
+    if (!hasAcceptedLegalPolicy) {
+        MandatoryLegalConsentDialog(
+            onAccepted = {
+                LegalConsentPreferences.setPolicyAccepted(context, true)
+                hasAcceptedLegalPolicy = true
+            },
+            onDeclineSignOut = performCleanSignOut
+        )
+    }
+}
+
+@Composable
+private fun VaultLockedOverlay(
+    sectionTitle: String,
+    onUnlockWithPin: (String) -> Boolean
+) {
+    val isDark = LocalLexiaIsDark.current
+    val errTint = if (isDark) StatusUrgentBright else StatusUrgent
+    var pinInput by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = LexiaCardBorder(),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 420.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Lock,
+                    contentDescription = null,
+                    tint = if (isDark) GoldSoft else GoldPrimary,
+                    modifier = Modifier.size(34.dp)
+                )
+                Text(
+                    text = "Bóveda Judicial Bloqueada",
+                    fontFamily = CormorantGaramondFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = "Ingrese su PIN de seguridad para acceder a $sectionTitle y proteger el secreto profesional.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                OutlinedTextField(
+                    value = pinInput,
+                    onValueChange = {
+                        if (it.length <= 6) {
+                            pinInput = it
+                            pinError = false
+                        }
+                    },
+                    label = { Text("PIN de Bóveda (Inicial: 1234)") },
+                    singleLine = true,
+                    isError = pinError,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (pinError) {
+                    Text("PIN incorrecto.", fontSize = 11.sp, color = errTint)
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Button(
+                    onClick = {
+                        val ok = onUnlockWithPin(pinInput)
+                        if (!ok) pinError = true else pinInput = ""
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GoldPrimary,
+                        contentColor = GoldTextInk
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Desbloquear Bóveda", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }

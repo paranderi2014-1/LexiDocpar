@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -23,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -45,6 +49,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -205,13 +210,45 @@ fun LawSearchScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item(key = "laws_library_banner") {
-                InstitutionalPhotoBanner(
-                    slot = LexiaPhotoSlot.LAWS_LIBRARY,
-                    eyebrow = "Catálogo normativo",
-                    title = "Leyes & Jurisprudencia del Paraguay",
-                    subtitle = "Constitución Nacional, Códigos vigentes y fallos CSJ",
-                    minHeight = 104.dp
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    InstitutionalPhotoBanner(
+                        slot = LexiaPhotoSlot.LAWS_LIBRARY,
+                        eyebrow = "Catálogo normativo",
+                        title = "Leyes & Jurisprudencia del Paraguay",
+                        subtitle = "Constitución Nacional, Códigos vigentes y fallos CSJ",
+                        minHeight = 104.dp
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val officialSources = listOf(
+                            "BACN Leyes" to "https://www.bacn.gov.py/leyes-paraguayas",
+                            "Poder Judicial" to "https://www.pj.gov.py/",
+                            "Jurisprudencia CSJ" to "https://www.csj.gov.py/jurisprudencia/",
+                            "Legislación CSJ" to "https://www.csj.gov.py/legislacion/"
+                        )
+                        officialSources.forEach { (label, url) ->
+                            OutlinedButton(
+                                onClick = { openOfficialLegalPortal(context, url) },
+                                border = BorderStroke(1.dp, borderColor),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                    contentDescription = null,
+                                    tint = goldAccent,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(label, fontSize = 11.sp, color = goldAccent)
+                            }
+                        }
+                    }
+                }
             }
             items(laws, key = { it.id }) { law ->
                 LawArticleCard(
@@ -474,6 +511,25 @@ fun LawArticleDetailDialog(
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                val detailContext = LocalContext.current
+                val sourceUrl = remember(article.id, article.source) {
+                    val trimmed = article.source.trim()
+                    when {
+                        trimmed.startsWith("http", ignoreCase = true) -> trimmed
+                        trimmed.contains("CSJ", ignoreCase = true) -> "https://www.csj.gov.py/legislacion/"
+                        else -> "https://www.bacn.gov.py/leyes-paraguayas"
+                    }
+                }
+                TextButton(
+                    onClick = { openOfficialLegalPortal(detailContext, sourceUrl) },
+                    colors = ButtonDefaults.textButtonColors(contentColor = goldAccent)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Abrir fuente oficial (${article.source})", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         },
         confirmButton = {
@@ -497,4 +553,12 @@ fun LawArticleDetailDialog(
             }
         }
     )
+}
+
+private fun openOfficialLegalPortal(context: Context, url: String) {
+    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+    runCatching { context.startActivity(intent) }
+        .onFailure {
+            Toast.makeText(context, "Enlace oficial: $url", Toast.LENGTH_LONG).show()
+        }
 }

@@ -17,9 +17,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -64,7 +66,9 @@ fun SecurityDialog(
     onDismiss: () -> Unit,
     onUnlockWithPin: (String) -> Boolean,
     onLockVault: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onChangeVaultPin: ((currentPin: String, newPin: String) -> Boolean)? = null,
+    onOpenLegalFramework: () -> Unit = {}
 ) {
     val isDark = LocalLexiaIsDark.current
     val okTint = if (isDark) StatusResolvedBright else StatusResolved
@@ -72,6 +76,11 @@ fun SecurityDialog(
 
     var pinInput by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf(false) }
+
+    var showChangePin by remember { mutableStateOf(false) }
+    var currentPinInput by remember { mutableStateOf("") }
+    var newPinInput by remember { mutableStateOf("") }
+    var pinChangeMessage by remember { mutableStateOf<String?>(null) }
 
     var testMfaInput by remember { mutableStateOf("") }
     var mfaVerifiedMessage by remember { mutableStateOf<String?>(null) }
@@ -214,14 +223,79 @@ fun SecurityDialog(
                         }
                     }
                 } else {
-                    OutlinedButton(
-                        onClick = onLockVault,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = errTint),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Bloquear Bóveda Ahora")
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(
+                            onClick = onLockVault,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = errTint),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Bloquear Bóveda Ahora")
+                        }
+                        if (onChangeVaultPin != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    showChangePin = !showChangePin
+                                    pinChangeMessage = null
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (showChangePin) "Ocultar Cambio de PIN" else "Cambiar PIN de Bóveda")
+                            }
+                            if (showChangePin) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                    border = LexiaCardBorder(),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        OutlinedTextField(
+                                            value = currentPinInput,
+                                            onValueChange = { if (it.length <= 6) currentPinInput = it },
+                                            label = { Text("PIN actual") },
+                                            singleLine = true,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        OutlinedTextField(
+                                            value = newPinInput,
+                                            onValueChange = { if (it.length <= 6) newPinInput = it },
+                                            label = { Text("Nuevo PIN (4 a 6 dígitos)") },
+                                            singleLine = true,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        Button(
+                                            onClick = {
+                                                val ok = onChangeVaultPin(currentPinInput.trim(), newPinInput.trim())
+                                                pinChangeMessage = if (ok) {
+                                                    currentPinInput = ""
+                                                    newPinInput = ""
+                                                    "PIN actualizado con cifrado SHA-256."
+                                                } else {
+                                                    "PIN actual incorrecto o nuevo PIN menor a 4 dígitos."
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text("Guardar Nuevo PIN")
+                                        }
+                                        pinChangeMessage?.let { msg ->
+                                            Text(
+                                                text = msg,
+                                                fontSize = 11.sp,
+                                                color = if (msg.contains("actualizado")) okTint else errTint
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -290,6 +364,15 @@ fun SecurityDialog(
                 }
 
                 OutlinedButton(
+                    onClick = onOpenLegalFramework,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Policy, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Marco Legal, Privacidad (ARCO) y Términos")
+                }
+
+                OutlinedButton(
                     onClick = onSignOut,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = errTint),
                     modifier = Modifier.fillMaxWidth()
@@ -301,8 +384,8 @@ fun SecurityDialog(
 
                 Text(
                     text = "• Aislamiento estricto por UID y App Check activo.\n" +
-                        "• Integridad SHA-256 en archivos y expedientes.\n" +
-                        "• Cumplimiento Ley N° 6534/20 y Art. 135 CN (Hábeas Data).",
+                        "• Integridad SHA-256 en archivos, PIN y expedientes.\n" +
+                        "• Cumplimiento Ley N° 6534/2020 y Art. 135 CN (ARCO en 10 días hábiles).",
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 16.sp

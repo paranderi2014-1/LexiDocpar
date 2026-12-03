@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.Delete
@@ -518,7 +522,8 @@ fun ContractAnalysisDialog(
     onSelectAnalysis: (String) -> Unit,
     onRunAnalysis: (docName: String, text: String) -> Unit,
     onMarkReviewed: (ContractAnalysisEntity) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onAnalyzeContractUri: ((Uri) -> Unit)? = null
 ) {
     val isDark = LocalLexiaIsDark.current
     val resolvedColor = if (isDark) StatusResolvedBright else StatusResolved
@@ -526,6 +531,14 @@ fun ContractAnalysisDialog(
     var docName by remember { mutableStateOf(initialTitle) }
     var contractText by remember { mutableStateOf(initialText) }
     var activeAnalysisId by remember(existingAnalyses) { mutableStateOf(existingAnalyses.firstOrNull()?.id) }
+
+    val contractPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            onAnalyzeContractUri?.invoke(uri)
+        }
+    }
 
     val activeAnalysis = existingAnalyses.firstOrNull { it.id == activeAnalysisId }
 
@@ -544,6 +557,28 @@ fun ContractAnalysisDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (onAnalyzeContractUri != null) {
+                    OutlinedButton(
+                        onClick = {
+                            contractPicker.launch(
+                                arrayOf(
+                                    "application/pdf",
+                                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                    "text/*"
+                                )
+                            )
+                        },
+                        enabled = !isAnalyzing,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isAnalyzing) "Procesando archivo contractual..." else "Subir Contrato (PDF / DOCX / TXT)",
+                            fontSize = 12.sp
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = docName,
                     onValueChange = { docName = it },

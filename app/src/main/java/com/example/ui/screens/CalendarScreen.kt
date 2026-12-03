@@ -109,6 +109,7 @@ fun CalendarScreen(
     onDispatchPendingAlerts: () -> Unit,
     onToggleDeadline: (DeadlineEntity) -> Unit,
     onDeleteDeadline: (DeadlineEntity) -> Unit,
+    isReadOnly: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -134,13 +135,15 @@ fun CalendarScreen(
 
     Scaffold(
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = onOpenNewDeadlineDialog,
-                containerColor = GoldPrimary,
-                contentColor = GoldTextInk,
-                modifier = Modifier.testTag("add_deadline_fab")
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Agendar Plazo")
+            if (!isReadOnly) {
+                FloatingActionButton(
+                    onClick = onOpenNewDeadlineDialog,
+                    containerColor = GoldPrimary,
+                    contentColor = GoldTextInk,
+                    modifier = Modifier.testTag("add_deadline_fab")
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Agendar Plazo")
+                }
             }
         },
         modifier = modifier

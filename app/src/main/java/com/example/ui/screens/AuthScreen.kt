@@ -58,7 +58,14 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.TextButton
 import com.example.R
+import com.example.data.repository.LegalConsentPreferences
+import com.example.data.repository.LegalPrivacyPolicyData
+import com.example.ui.components.LegalFrameworkDialog
 import com.example.ui.components.LexiaEyebrowLabel
 import com.example.ui.components.LexiaPhotoSlot
 import com.example.ui.components.LexiaThemedPhotoBackdrop
@@ -219,6 +226,10 @@ fun AuthScreen(
     var isCheckingAutoSignIn by remember { mutableStateOf(true) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var hasAcceptedLegal by remember {
+        mutableStateOf(LegalConsentPreferences.hasAcceptedCurrentPolicy(context))
+    }
+    var showLegalDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         attemptAutoSignIn(
@@ -377,6 +388,75 @@ fun AuthScreen(
                         }
                     }
 
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isDark) Navy800.copy(alpha = 0.56f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (hasAcceptedLegal) (if (isDark) GoldSoft.copy(alpha = 0.5f) else GoldMutedInk.copy(alpha = 0.45f))
+                            else (if (isDark) LineGoldSoft else LineWarm)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        val next = !hasAcceptedLegal
+                                        hasAcceptedLegal = next
+                                        LegalConsentPreferences.setPolicyAccepted(context, next)
+                                    }
+                            ) {
+                                Checkbox(
+                                    checked = hasAcceptedLegal,
+                                    onCheckedChange = { checked ->
+                                        hasAcceptedLegal = checked
+                                        LegalConsentPreferences.setPolicyAccepted(context, checked)
+                                    },
+                                    colors = CheckboxDefaults.colors(
+                                        checkedColor = GoldPrimary,
+                                        checkmarkColor = GoldTextInk
+                                    ),
+                                    modifier = Modifier.testTag("legal_consent_checkbox")
+                                )
+                                Text(
+                                    text = LegalPrivacyPolicyData.AUTH_CONSENT_CHECKBOX_TEXT,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            TextButton(
+                                onClick = { showLegalDialog = true },
+                                modifier = Modifier
+                                    .align(Alignment.End)
+                                    .testTag("open_legal_framework_button")
+                            ) {
+                                Text(
+                                    text = "Ver Política de Privacidad, Aviso IA y Términos",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isDark) GoldSoft else GoldMutedInk
+                                )
+                            }
+                        }
+                    }
+
+                    if (!hasAcceptedLegal) {
+                        Text(
+                            text = "Acepte el Marco Legal Integral arriba para habilitar el ingreso con Google.",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
                     if (errorMessage != null) {
                         val errColor = if (isDark) StatusUrgentBright else StatusUrgent
                         Surface(
@@ -398,6 +478,7 @@ fun AuthScreen(
                         onClick = {
                             errorMessage = null
                             isLoading = true
+                            LegalConsentPreferences.setPolicyAccepted(context, true)
                             onGoogleSignInClicked(
                                 context = context,
                                 credentialManager = credentialManager,
@@ -415,7 +496,7 @@ fun AuthScreen(
                                 }
                             )
                         },
-                        enabled = !isLoading && !isCheckingAutoSignIn,
+                        enabled = !isLoading && !isCheckingAutoSignIn && hasAcceptedLegal,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = GoldPrimary,
                             contentColor = GoldTextInk
@@ -455,5 +536,15 @@ fun AuthScreen(
                 }
             }
         }
+    }
+
+    if (showLegalDialog) {
+        LegalFrameworkDialog(
+            onDismiss = { showLegalDialog = false },
+            onAcceptPolicy = {
+                hasAcceptedLegal = true
+                LegalConsentPreferences.setPolicyAccepted(context, true)
+            }
+        )
     }
 }

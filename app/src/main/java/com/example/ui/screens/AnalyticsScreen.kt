@@ -1,7 +1,11 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,9 +21,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.Warning
@@ -92,6 +98,7 @@ fun AnalyticsScreen(
     auditLogs: List<String>,
     onExportExcel: (android.content.Context) -> Unit,
     onExportPdf: (android.content.Context) -> Unit,
+    onOpenLegalFramework: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -356,10 +363,51 @@ fun AnalyticsScreen(
                 IntegrationStatusRow("Motor IA Gemini + RAG Jurídico", "Activo", resolvedColor)
                 IntegrationStatusRow("Persistencia Local + Cloud Firestore", "Activo", resolvedColor)
                 IntegrationStatusRow("Exportación PDF / DOCX / CSV", "Activo", resolvedColor)
-                IntegrationStatusRow("Portal Judicial CSJ (Expediente Electrónico)", "Requiere credencial CSJ", pendingColor)
+                IntegrationStatusRow("Portal Judicial CSJ (Expediente Electrónico)", "Enlace directo CSJ", resolvedColor)
                 IntegrationStatusRow("WhatsApp Business API", "Requiere API Meta", pendingColor)
                 IntegrationStatusRow("Firma Electrónica Cualificada (Ley 4017/10)", "Requiere PSC habilitado", pendingColor)
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val portals = listOf(
+                        "Portal CSJ" to "https://www.csj.gov.py/portal",
+                        "Gestión CSJ" to "https://www.csj.gov.py/gestion/",
+                        "Ingresos Judiciales" to "https://apps.csj.gov.py/ingresos-judiciales",
+                        "Poder Judicial" to "https://www.pj.gov.py/"
+                    )
+                    portals.forEach { (label, url) ->
+                        OutlinedButton(
+                            onClick = {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                runCatching { context.startActivity(intent) }
+                                    .onFailure {
+                                        Toast.makeText(context, "Portal: $url", Toast.LENGTH_LONG).show()
+                                    }
+                            }
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(13.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(label, fontSize = 11.sp)
+                        }
+                    }
+                }
             }
+        }
+
+        // Marco Legal Integral y Privacidad
+        OutlinedButton(
+            onClick = onOpenLegalFramework,
+            border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.55f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Default.Policy, contentDescription = null, tint = goldAccent, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Ver Marco Legal Integral, Privacidad y Términos", fontSize = 12.sp, color = goldAccent)
         }
 
         // Real-Time Cybersecurity Audit Log

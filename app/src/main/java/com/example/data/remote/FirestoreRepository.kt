@@ -390,6 +390,58 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
     suspend fun deleteDocument(docId: String): Result<Unit> = deleteDoc("documents", sanitizeId(docId))
 
     // --- Conversations & Messages ---
+    fun observeConversationsWithMessages(): Flow<Pair<List<ConversationEntity>, List<MessageEntity>>> = flow {
+        val uid = requireUserId()
+        val path = "users/$uid/conversations"
+        emitAll(
+            db.collection("users").document(uid).collection("conversations")
+                .snapshots()
+                .map { snapshot ->
+                    val convs = mutableListOf<ConversationEntity>()
+                    val msgs = mutableListOf<MessageEntity>()
+                    for (doc in snapshot.documents) {
+                        val data = doc.getData(DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) ?: continue
+                        val conv = ConversationEntity(
+                            id = doc.id,
+                            expedienteId = data["caseId"] as? String ?: "",
+                            usuarioId = data["userId"] as? String ?: uid,
+                            titulo = data["title"] as? String ?: "Consulta Jurídica",
+                            createdAt = doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                                ?.toDate()?.time ?: System.currentTimeMillis()
+                        )
+                        convs.add(conv)
+                        val msgSnap = runCatching { doc.reference.collection("messages").get().await() }.getOrNull()
+                        if (msgSnap != null) {
+                            for (mDoc in msgSnap.documents) {
+                                val mData = mDoc.getData(DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) ?: continue
+                                val rawCitations = (mData["citations"] as? List<*>)
+                                    ?.mapNotNull { it as? String }
+                                    ?.joinToString("|")
+                                    .orEmpty()
+                                msgs.add(
+                                    MessageEntity(
+                                        id = mDoc.id,
+                                        conversacionId = doc.id,
+                                        rol = mData["role"] as? String ?: "assistant",
+                                        contenido = mData["content"] as? String ?: "",
+                                        citasJoined = rawCitations,
+                                        esBorrador = mData["draft"] as? Boolean ?: false,
+                                        createdAt = mDoc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                                            ?.toDate()?.time ?: conv.createdAt
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    convs to msgs
+                }
+                .catch { error ->
+                    rethrowIfCancellationAndLog(error, OperationType.LIST, path, uid)
+                    throw error
+                }
+        )
+    }
+
     suspend fun saveConversationAndMessages(
         conversation: ConversationEntity,
         messages: List<MessageEntity>
@@ -534,6 +586,55 @@ class FirestoreRepository(private val db: FirebaseFirestore) {
     suspend fun deleteEvent(eventId: String): Result<Unit> = deleteDoc("events", sanitizeId(eventId))
 
     // --- Contract Analyses & Findings ---
+    fun observeContractAnalysesWithFindings(): Flow<Pair<List<ContractAnalysisEntity>, List<ContractFindingEntity>>> = flow {
+        val uid = requireUserId()
+        val path = "users/$uid/contract_analyses"
+        emitAll(
+            db.collection("users").document(uid).collection("contract_analyses")
+                .snapshots()
+                .map { snapshot ->
+                    val analyses = mutableListOf<ContractAnalysisEntity>()
+                    val findings = mutableListOf<ContractFindingEntity>()
+                    for (doc in snapshot.documents) {
+                        val data = doc.getData(DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) ?: continue
+                        val analysis = ContractAnalysisEntity(
+                            id = doc.id,
+                            documentoId = data["documentId"] as? String ?: "",
+                            nombreDocumento = data["documentName"] as? String ?: "Contrato",
+                            riesgoGeneral = data["overallRisk"] as? String ?: "MEDIO",
+                            resumen = data["summary"] as? String ?: "",
+                            recomendaciones = data["recommendations"] as? String ?: "",
+                            revisadoPorAbogado = data["reviewedByLawyer"] as? Boolean ?: false,
+                            createdAt = doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                                ?.toDate()?.time ?: System.currentTimeMillis()
+                        )
+                        analyses.add(analysis)
+                        val fSnap = runCatching { doc.reference.collection("findings").get().await() }.getOrNull()
+                        if (fSnap != null) {
+                            for (fDoc in fSnap.documents) {
+                                val fData = fDoc.getData(DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) ?: continue
+                                findings.add(
+                                    ContractFindingEntity(
+                                        id = fDoc.id,
+                                        analisisId = doc.id,
+                                        tipo = fData["findingType"] as? String ?: "Hallazgo",
+                                        nivelRiesgo = fData["riskLevel"] as? String ?: "MEDIO",
+                                        clausulaFragmento = fData["clauseExcerpt"] as? String ?: "",
+                                        descripcion = fData["description"] as? String ?: ""
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    analyses to findings
+                }
+                .catch { error ->
+                    rethrowIfCancellationAndLog(error, OperationType.LIST, path, uid)
+                    throw error
+                }
+        )
+    }
+
     suspend fun saveContractAnalysis(
         analysis: ContractAnalysisEntity,
         findings: List<ContractFindingEntity>

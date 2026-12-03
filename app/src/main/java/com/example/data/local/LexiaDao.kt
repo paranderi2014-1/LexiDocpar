@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
@@ -82,11 +83,17 @@ interface LexiaDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertConversation(conv: ConversationEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertConversations(convs: List<ConversationEntity>)
+
     @Query("SELECT * FROM mensajes WHERE conversacionId = :convId ORDER BY createdAt ASC")
     fun getMessagesByConversation(convId: String): Flow<List<MessageEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMessage(msg: MessageEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMessages(msgs: List<MessageEntity>)
 
     // --- Normativas y Jurisprudencias ---
     @Query("SELECT * FROM normativas ORDER BY titulo ASC")
@@ -152,4 +159,53 @@ interface LexiaDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAuditLog(log: AuditLogEntity)
+
+    // --- Aislamiento por sesión / Sign-Out ---
+    @Query("DELETE FROM clientes")
+    suspend fun deleteAllClients()
+
+    @Query("DELETE FROM cases")
+    suspend fun deleteAllCases()
+
+    @Query("DELETE FROM documentos")
+    suspend fun deleteAllDocuments()
+
+    @Query("DELETE FROM conversaciones")
+    suspend fun deleteAllConversations()
+
+    @Query("DELETE FROM mensajes")
+    suspend fun deleteAllMessages()
+
+    @Query("DELETE FROM deadlines")
+    suspend fun deleteAllDeadlines()
+
+    @Query("DELETE FROM alertas")
+    suspend fun deleteAllAlerts()
+
+    @Query("DELETE FROM analisis_contratos")
+    suspend fun deleteAllContractAnalyses()
+
+    @Query("DELETE FROM hallazgos")
+    suspend fun deleteAllFindings()
+
+    @Query("DELETE FROM auditoria")
+    suspend fun deleteAllAuditLogs()
+
+    @Query("DELETE FROM usuarios")
+    suspend fun deleteAllUsers()
+
+    @Transaction
+    suspend fun clearUserScopedData() {
+        deleteAllFindings()
+        deleteAllContractAnalyses()
+        deleteAllMessages()
+        deleteAllConversations()
+        deleteAllAlerts()
+        deleteAllDeadlines()
+        deleteAllDocuments()
+        deleteAllCases()
+        deleteAllClients()
+        deleteAllAuditLogs()
+        deleteAllUsers()
+    }
 }

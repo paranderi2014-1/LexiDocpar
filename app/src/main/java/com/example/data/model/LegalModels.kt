@@ -65,8 +65,8 @@ enum class CrmStatus(val label: String) {
 }
 
 enum class LegalQueryMode(val label: String, val modelLabel: String) {
-    SEARCH_GROUNDING("Verificación Web", "Gemini 3.8 Flash · Grounding"),
-    HIGH_THINKING("Razonamiento Profundo", "Gemini 3.8 Flash · Análisis")
+    SEARCH_GROUNDING("Verificación Web", "Gemini 4 Hydrogen · Grounding"),
+    HIGH_THINKING("Razonamiento Profundo", "Gemini 4 Hydrogen · Análisis")
 }
 
 enum class AnalysisOption(

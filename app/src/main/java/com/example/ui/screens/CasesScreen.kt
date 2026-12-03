@@ -166,6 +166,8 @@ fun CasesScreen(
     onSelectAnalysis: (String) -> Unit,
     onAnalyzeContractText: (docId: String, docName: String, text: String) -> Unit,
     onMarkContractReviewed: (ContractAnalysisEntity) -> Unit,
+    onAnalyzeContractFromUri: (caseId: String, uri: Uri) -> Unit = { _, _ -> },
+    isReadOnly: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var showClientsDialog by remember { mutableStateOf(false) }
@@ -188,13 +190,15 @@ fun CasesScreen(
 
     Scaffold(
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = onOpenNewCaseDialog,
-                containerColor = GoldPrimary,
-                contentColor = GoldTextInk,
-                modifier = Modifier.testTag("add_case_fab")
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Nuevo Expediente")
+            if (!isReadOnly) {
+                FloatingActionButton(
+                    onClick = onOpenNewCaseDialog,
+                    containerColor = GoldPrimary,
+                    contentColor = GoldTextInk,
+                    modifier = Modifier.testTag("add_case_fab")
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = "Nuevo Expediente")
+                }
             }
         },
         modifier = modifier
@@ -326,7 +330,7 @@ fun CasesScreen(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "SHA-256 E2EE",
+                        text = if (isReadOnly) "Solo Lectura · Cliente" else "SHA-256 E2EE",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = resolvedColor
@@ -437,7 +441,8 @@ fun CasesScreen(
             onExportDocx = onExportDocx,
             onSelectAnalysis = onSelectAnalysis,
             onAnalyzeContractText = onAnalyzeContractText,
-            onMarkContractReviewed = onMarkContractReviewed
+            onMarkContractReviewed = onMarkContractReviewed,
+            onAnalyzeContractUri = { uri -> onAnalyzeContractFromUri(selectedCase.id, uri) }
         )
     }
 
@@ -603,7 +608,8 @@ fun CaseDetailDialog(
     onExportDocx: (DocumentEntity) -> Unit,
     onSelectAnalysis: (String) -> Unit,
     onAnalyzeContractText: (docId: String, docName: String, text: String) -> Unit,
-    onMarkContractReviewed: (ContractAnalysisEntity) -> Unit
+    onMarkContractReviewed: (ContractAnalysisEntity) -> Unit,
+    onAnalyzeContractUri: ((Uri) -> Unit)? = null
 ) {
     val isDark = LocalLexiaIsDark.current
     val goldAccent = if (isDark) GoldSoft else GoldMutedInk
@@ -947,7 +953,8 @@ fun CaseDetailDialog(
                 onAnalyzeContractText(analyzingTargetDoc?.id ?: "", docName, text)
             },
             onMarkReviewed = onMarkContractReviewed,
-            onDismiss = { showContractDialog = false }
+            onDismiss = { showContractDialog = false },
+            onAnalyzeContractUri = onAnalyzeContractUri
         )
     }
 }
@@ -1093,6 +1100,28 @@ fun NewCaseDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                OutlinedTextField(
+                    value = judge,
+                    onValueChange = { judge = it },
+                    label = { Text("Juez / Actuario") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text("Estado Procesal Inicial:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CaseStatus.entries.forEach { st ->
+                        FilterChip(
+                            selected = selectedStatus == st,
+                            onClick = { selectedStatus = st },
+                            label = { Text(st.label, fontSize = 10.sp) }
+                        )
+                    }
+                }
 
                 OutlinedTextField(
                     value = notes,

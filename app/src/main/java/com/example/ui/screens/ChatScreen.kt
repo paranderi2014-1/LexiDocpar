@@ -102,10 +102,13 @@ import com.example.data.model.AnalysisOption
 import com.example.data.model.ChatMessage
 import com.example.data.model.LegalField
 import com.example.data.model.PendingChatAttachment
+import androidx.compose.foundation.clickable
 import com.example.data.model.TtsPlaybackState
 import com.example.data.model.UserProfile
+import com.example.data.repository.LegalPrivacyPolicyData
 import com.example.ui.components.EnvironmentPhotoCard
 import com.example.ui.components.InstitutionalPhotoBanner
+import com.example.ui.components.LegalFrameworkDialog
 import com.example.ui.components.LexiaEyebrowLabel
 import com.example.ui.components.LexiaPhotoSlot
 import com.example.ui.theme.CormorantGaramondFamily
@@ -173,6 +176,7 @@ fun ChatScreen(
     var showLinkCaseDialog by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
     var showHistoryDialog by remember { mutableStateOf(false) }
+    var showAiLegalDialog by remember { mutableStateOf(false) }
     var viewingConversation by remember { mutableStateOf<ConversationEntity?>(null) }
     var deadlineDraftTitle by remember { mutableStateOf<String?>(null) }
 
@@ -729,7 +733,12 @@ fun ChatScreen(
                                         onClick = {
                                             attachMenuExpanded = false
                                             storageDocumentPicker.launch(
-                                                arrayOf("application/pdf", "text/*", "application/json")
+                                                arrayOf(
+                                                    "application/pdf",
+                                                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                                    "text/*",
+                                                    "application/json"
+                                                )
                                             )
                                         }
                                     )
@@ -919,10 +928,30 @@ fun ChatScreen(
                                 )
                             }
                         }
+
+                        // Sección V — Aviso obligatorio de IA en zona de chat (clickable para abrir Marco Legal)
+                        Text(
+                            text = LegalPrivacyPolicyData.CHAT_AI_DISCLAIMER_TEXT,
+                            fontSize = 9.5.sp,
+                            lineHeight = 12.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showAiLegalDialog = true }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                                .testTag("chat_ai_disclaimer")
+                        )
                     }
                 }
             }
         }
+    }
+
+    if (showAiLegalDialog) {
+        LegalFrameworkDialog(
+            onDismiss = { showAiLegalDialog = false },
+            initialSectionIndex = 2
+        )
     }
 
     citationVerificationState?.let { verification ->

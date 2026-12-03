@@ -10,12 +10,16 @@ import com.example.data.model.LegalQueryMode
 import com.example.data.model.PendingChatAttachment
 import com.example.data.model.StructuredLegalAnswer
 import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
 import com.google.firebase.ai.type.InlineDataPart
 import com.google.firebase.ai.type.PublicPreviewAPI
+import com.google.firebase.ai.type.QuotaExceededException
+import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.ResponseModality
 import com.google.firebase.ai.type.Schema
+import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.SpeechConfig
 import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.Tool
@@ -268,8 +272,10 @@ object LegalRagEngine {
 class LegalAiService {
 
     companion object {
-        private const val STREAM_TIMEOUT_MS = 60_000L
-        const val MODEL_CHAT_DEFAULT = "gemini-3.8-flash"
+        private const val PRIMARY_TIMEOUT_MS = 25_000L
+        private const val FALLBACK_TIMEOUT_MS = 35_000L
+        private const val TTS_TIMEOUT_MS = 45_000L
+        const val MODEL_CHAT_DEFAULT = "gemini-4-hydrogen"
         const val MODEL_FAST_QUERY = "gemini-3.5-flash-lite"
         const val MODEL_TTS = "gemini-3.1-flash-tts-preview"
 
@@ -287,6 +293,21 @@ class LegalAiService {
     private val chatModel by lazy {
         Firebase.ai.generativeModel(
             modelName = MODEL_CHAT_DEFAULT,
+            generationConfig = generationConfig {
+                maxOutputTokens = 4096
+                thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.LOW }
+            },
+            systemInstruction = content { text(PARAGUAY_SYSTEM_PROMPT) }
+        )
+    }
+
+    private val chatFallbackModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = MODEL_FAST_QUERY,
+            generationConfig = generationConfig {
+                maxOutputTokens = 4096
+                thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.MINIMAL }
+            },
             systemInstruction = content { text(PARAGUAY_SYSTEM_PROMPT) }
         )
     }
@@ -295,6 +316,22 @@ class LegalAiService {
         Firebase.ai.generativeModel(
             modelName = MODEL_CHAT_DEFAULT,
             tools = listOf(Tool.googleSearch()),
+            generationConfig = generationConfig {
+                maxOutputTokens = 4096
+                thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.LOW }
+            },
+            systemInstruction = content { text(PARAGUAY_SYSTEM_PROMPT) }
+        )
+    }
+
+    private val searchGroundedFallbackModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = MODEL_FAST_QUERY,
+            tools = listOf(Tool.googleSearch()),
+            generationConfig = generationConfig {
+                maxOutputTokens = 4096
+                thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.MINIMAL }
+            },
             systemInstruction = content { text(PARAGUAY_SYSTEM_PROMPT) }
         )
     }
@@ -303,8 +340,9 @@ class LegalAiService {
         Firebase.ai.generativeModel(
             modelName = MODEL_CHAT_DEFAULT,
             generationConfig = generationConfig {
+                maxOutputTokens = 8192
                 thinkingConfig = thinkingConfig {
-                    thinkingLevel = ThinkingLevel.HIGH
+                    thinkingLevel = ThinkingLevel.MEDIUM
                 }
             },
             systemInstruction = content { text(PARAGUAY_SYSTEM_PROMPT) }
@@ -344,6 +382,22 @@ class LegalAiService {
             modelName = MODEL_CHAT_DEFAULT,
             generationConfig = generationConfig {
                 temperature = 0.2f
+                maxOutputTokens = 4096
+                thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.LOW }
+                responseMimeType = "application/json"
+                responseSchema = structuredAnswerSchema
+            },
+            systemInstruction = content { text(PARAGUAY_SYSTEM_PROMPT) }
+        )
+    }
+
+    private val structuredFallbackModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = MODEL_FAST_QUERY,
+            generationConfig = generationConfig {
+                temperature = 0.2f
+                maxOutputTokens = 4096
+                thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.MINIMAL }
                 responseMimeType = "application/json"
                 responseSchema = structuredAnswerSchema
             },
@@ -380,10 +434,64 @@ class LegalAiService {
         Firebase.ai.generativeModel(
             modelName = MODEL_CHAT_DEFAULT,
             generationConfig = generationConfig {
+                maxOutputTokens = 8192
+                thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.LOW }
                 responseMimeType = "application/json"
                 responseSchema = contractSchema
             }
         )
+    }
+
+    private val contractFallbackModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = MODEL_FAST_QUERY,
+            generationConfig = generationConfig {
+                maxOutputTokens = 8192
+                thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.MINIMAL }
+                responseMimeType = "application/json"
+                responseSchema = contractSchema
+            }
+        )
+    }
+
+    private fun isTransientFailoverError(error: Throwable): Boolean {
+        if (error is CancellationException && error !is TimeoutCancellationException) return false
+        return when (error) {
+            is TimeoutCancellationException,
+            is RequestTimeoutException,
+            is QuotaExceededException -> true
+            is ServerException -> {
+                val msg = error.message.orEmpty()
+                msg.contains("429") || msg.contains("503") || msg.contains("504") ||
+                    msg.contains("overloaded", ignoreCase = true) ||
+                    msg.contains("unavailable", ignoreCase = true)
+            }
+            else -> false
+        }
+    }
+
+    private suspend fun streamTextWithFallback(
+        primaryModel: GenerativeModel,
+        fallbackModel: GenerativeModel,
+        promptContent: Content
+    ): String {
+        suspend fun collectStream(model: GenerativeModel, timeoutMs: Long): String {
+            val sb = StringBuilder()
+            withTimeout(timeoutMs) {
+                model.generateContentStream(promptContent).collect { chunk ->
+                    chunk.text?.let(sb::append)
+                }
+            }
+            return sb.toString().trim()
+        }
+
+        return try {
+            collectStream(primaryModel, PRIMARY_TIMEOUT_MS)
+        } catch (e: Throwable) {
+            if (!isTransientFailoverError(e)) throw e
+            Log.w(TAG, "Primary model transient failure, failing over to $MODEL_FAST_QUERY: ${e.message}")
+            collectStream(fallbackModel, FALLBACK_TIMEOUT_MS)
+        }
     }
 
     fun streamLegalConsultation(
@@ -420,7 +528,12 @@ class LegalAiService {
             LegalQueryMode.SEARCH_GROUNDING -> searchGroundedModel
             LegalQueryMode.HIGH_THINKING -> highThinkingModel
         }
-        val modelLabel = "${analysisOption.queryMode.modelLabel} · ${analysisOption.label}"
+        val fallbackModel = when (analysisOption.queryMode) {
+            LegalQueryMode.SEARCH_GROUNDING -> searchGroundedFallbackModel
+            LegalQueryMode.HIGH_THINKING -> chatFallbackModel
+        }
+        val primaryModelLabel = "${analysisOption.queryMode.modelLabel} · ${analysisOption.label}"
+        var activeModelLabel = primaryModelLabel
 
         val ragContextText = ragMatches.take(6).joinToString("\n") { match ->
             "- [${match.citationLabel} | Fuente: ${match.sourceUrlOrOrg}]: ${match.snippet}"
@@ -495,9 +608,11 @@ class LegalAiService {
 
         val accumulated = StringBuilder()
         val thinkingAccumulated = StringBuilder()
-        try {
-            val chat = activeModel.startChat(history = historyContents)
-            withTimeout(STREAM_TIMEOUT_MS) {
+
+        suspend fun runChatStream(model: GenerativeModel, timeoutMs: Long, label: String) {
+            activeModelLabel = label
+            val chat = model.startChat(history = historyContents)
+            withTimeout(timeoutMs) {
                 chat.sendMessageStream(userTurnContent).collect { chunk ->
                     val chunkText = chunk.text.orEmpty()
                     if (chunkText.isNotEmpty()) {
@@ -519,11 +634,11 @@ class LegalAiService {
                     }
                     chunk.candidates.firstOrNull()?.groundingMetadata?.groundingChunks?.forEach { gChunk ->
                         gChunk.web?.let { web ->
-                            val label = listOfNotNull(
+                            val webLabel = listOfNotNull(
                                 web.title?.takeIf { it.isNotBlank() },
                                 web.uri?.takeIf { it.isNotBlank() }
                             ).joinToString(" — ")
-                            if (label.isNotBlank()) collectedCitations.add(label)
+                            if (webLabel.isNotBlank()) collectedCitations.add(webLabel)
                         }
                     }
                     if (accumulated.isNotEmpty()) {
@@ -532,11 +647,25 @@ class LegalAiService {
                                 accumulatedText = accumulated.toString(),
                                 citations = collectedCitations.toList(),
                                 thinkingText = thinkingAccumulated.toString(),
-                                modelLabel = modelLabel
+                                modelLabel = activeModelLabel
                             )
                         )
                     }
                 }
+            }
+        }
+
+        try {
+            try {
+                runChatStream(activeModel, PRIMARY_TIMEOUT_MS, primaryModelLabel)
+            } catch (e: Throwable) {
+                if (accumulated.isNotEmpty() || !isTransientFailoverError(e)) throw e
+                Log.w(TAG, "Chat primary model transient failure, failing over to $MODEL_FAST_QUERY", e)
+                runChatStream(
+                    fallbackModel,
+                    FALLBACK_TIMEOUT_MS,
+                    "Gemini 3.5 Flash Lite · ${analysisOption.label}"
+                )
             }
             val finalOutput = accumulated.toString().trim()
             if (finalOutput.isBlank()) {
@@ -553,13 +682,13 @@ class LegalAiService {
                         citations = collectedCitations.toList(),
                         isDraft = isDraftRequest,
                         thinkingText = thinkingAccumulated.toString().trim(),
-                        modelLabel = modelLabel
+                        modelLabel = activeModelLabel
                     )
                 )
             }
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "Legal AI generation timed out", e)
-            emit(LegalStreamEvent.Error("La consulta excedió el tiempo máximo de 60 segundos. Verifique su conexión e intente nuevamente."))
+            emit(LegalStreamEvent.Error("La consulta excedió el tiempo de espera. Verifique su conexión e intente nuevamente."))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -592,14 +721,18 @@ class LegalAiService {
                 appendLine("Consulta:\n$prompt")
             }
 
-            val response = withTimeout(STREAM_TIMEOUT_MS) {
-                structuredModel.generateContent(fullPrompt)
+            val rawJson = streamTextWithFallback(
+                primaryModel = structuredModel,
+                fallbackModel = structuredFallbackModel,
+                promptContent = content { text(fullPrompt) }
+            )
+            if (rawJson.isBlank()) {
+                return Result.failure(IllegalStateException("Dictamen vacío."))
             }
-            val rawJson = response.text ?: return Result.failure(IllegalStateException("Dictamen vacío."))
             Result.success(parseStructuredAnswerJson(rawJson))
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "Structured consultation timed out", e)
-            Result.failure(IllegalStateException("El dictamen estructurado excedió los 60 segundos."))
+            Result.failure(IllegalStateException("El dictamen estructurado excedió el tiempo de espera."))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -608,8 +741,19 @@ class LegalAiService {
         }
     }
 
+    private fun stripMarkdownCodeFence(raw: String): String {
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("```")) return trimmed
+        return trimmed
+            .removePrefix("```json")
+            .removePrefix("```JSON")
+            .removePrefix("```")
+            .removeSuffix("```")
+            .trim()
+    }
+
     fun parseStructuredAnswerJson(rawJson: String): StructuredLegalAnswer {
-        val json = JSONObject(rawJson)
+        val json = JSONObject(stripMarkdownCodeFence(rawJson))
         val normArr = json.optJSONArray("normativaAplicable")
         val normas = buildList {
             if (normArr != null) {
@@ -645,7 +789,7 @@ class LegalAiService {
             if (clipped.isEmpty()) {
                 return Result.failure(IllegalArgumentException("No hay texto para sintetizar."))
             }
-            val payload = withTimeout(STREAM_TIMEOUT_MS) {
+            val payload = withTimeout(TTS_TIMEOUT_MS) {
                 val response = ttsModel.generateContent(
                     "Lee en voz alta con tono jurídico claro y pausado en español paraguayo el siguiente texto:\n\n$clipped"
                 )
@@ -661,7 +805,7 @@ class LegalAiService {
             Result.success(payload)
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "TTS timed out", e)
-            Result.failure(IllegalStateException("La síntesis de voz excedió los 60 segundos."))
+            Result.failure(IllegalStateException("La síntesis de voz excedió el tiempo máximo."))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -687,18 +831,19 @@ $draftBody
 Devuelve únicamente el texto del documento jurídico listo para revisión del abogado.
             """.trimIndent()
 
-            val response = withTimeout(STREAM_TIMEOUT_MS) {
-                chatModel.generateContent(prompt)
-            }
-            val text = response.text?.trim()
-            if (text.isNullOrBlank()) {
+            val text = streamTextWithFallback(
+                primaryModel = chatModel,
+                fallbackModel = chatFallbackModel,
+                promptContent = content { text(prompt) }
+            )
+            if (text.isBlank()) {
                 Result.failure(IllegalStateException("El modelo devolvió un borrador vacío."))
             } else {
                 Result.success(text)
             }
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "Document refinement timed out", e)
-            Result.failure(IllegalStateException("La generación documental excedió los 60 segundos."))
+            Result.failure(IllegalStateException("La generación documental excedió el tiempo de espera."))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -724,54 +869,95 @@ CONTENIDO DEL CONTRATO:
 ${contractText.take(28_000)}
             """.trimIndent()
 
-            val response = withTimeout(STREAM_TIMEOUT_MS) {
-                contractAnalysisModel.generateContent(prompt)
-            }
-            val rawJson = response.text
-                ?: return Result.failure(IllegalStateException("El analizador devolvió una respuesta vacía."))
-
-            val json = JSONObject(rawJson)
-            val overallRisk = json.optString("overallRisk", "MEDIO").uppercase().let {
-                if (it in setOf("ALTO", "MEDIO", "BAJO")) it else "MEDIO"
-            }
-            val summary = json.optString("summary", "Análisis generado para revisión profesional.")
-            val recommendations = json.optString("recommendations", "Revisar cláusulas observadas antes de la firma.")
-            val findingsArray = json.optJSONArray("findings")
-            val findings = buildList {
-                if (findingsArray != null) {
-                    for (i in 0 until findingsArray.length()) {
-                        val obj = findingsArray.optJSONObject(i) ?: continue
-                        val risk = obj.optString("riskLevel", "MEDIO").uppercase().let {
-                            if (it in setOf("ALTO", "MEDIO", "BAJO")) it else "MEDIO"
-                        }
-                        add(
-                            ContractFindingDraft(
-                                findingType = obj.optString("findingType", "Observación contractual").take(120),
-                                riskLevel = risk,
-                                clauseExcerpt = obj.optString("clauseExcerpt", "").take(2500),
-                                description = obj.optString("description", "").take(4500)
-                            )
-                        )
-                    }
-                }
-            }
-
-            Result.success(
-                ContractAnalysisOutput(
-                    overallRisk = overallRisk,
-                    summary = summary,
-                    recommendations = recommendations,
-                    findings = findings
-                )
+            val rawJson = streamTextWithFallback(
+                primaryModel = contractAnalysisModel,
+                fallbackModel = contractFallbackModel,
+                promptContent = content { text(prompt) }
             )
+            if (rawJson.isBlank()) {
+                return Result.failure(IllegalStateException("El analizador devolvió una respuesta vacía."))
+            }
+            Result.success(parseContractAnalysisJson(rawJson))
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "Contract analysis timed out", e)
-            Result.failure(IllegalStateException("El análisis contractual excedió los 60 segundos."))
+            Result.failure(IllegalStateException("El análisis contractual excedió el tiempo de espera."))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Contract analysis failed", e)
             Result.failure(e)
         }
+    }
+
+    suspend fun analyzeContractBinary(
+        documentName: String,
+        binaryBytes: ByteArray,
+        mimeType: String
+    ): Result<ContractAnalysisOutput> {
+        return try {
+            if (binaryBytes.isEmpty()) {
+                return Result.failure(IllegalArgumentException("El archivo binario está vacío."))
+            }
+            val prompt = """
+Analiza integralmente el contrato adjunto ($documentName) bajo la legislación civil, comercial, laboral y de protección de datos vigente en la República del Paraguay (Código Civil Ley 1183/85, Ley 6534/2020, Ley 1334/98 Defensa del Consumidor si aplica).
+Identifica cláusulas riesgosas, abusivas, ambigüedades, omisiones esenciales (jurisdicción, vigencia, penalidades, protección de datos) y emite recomendaciones concretas en español para revisión del abogado.
+            """.trimIndent()
+
+            val promptContent = content("user") {
+                inlineData(binaryBytes, mimeType)
+                text(prompt)
+            }
+            val rawJson = streamTextWithFallback(
+                primaryModel = contractAnalysisModel,
+                fallbackModel = contractFallbackModel,
+                promptContent = promptContent
+            )
+            if (rawJson.isBlank()) {
+                return Result.failure(IllegalStateException("El analizador multimodal devolvió una respuesta vacía."))
+            }
+            Result.success(parseContractAnalysisJson(rawJson))
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "Binary contract analysis timed out", e)
+            Result.failure(IllegalStateException("El análisis del PDF contractual excedió el tiempo de espera."))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Binary contract analysis failed", e)
+            Result.failure(e)
+        }
+    }
+
+    fun parseContractAnalysisJson(rawJson: String): ContractAnalysisOutput {
+        val json = JSONObject(stripMarkdownCodeFence(rawJson))
+        val overallRisk = json.optString("overallRisk", "MEDIO").uppercase().let {
+            if (it in setOf("ALTO", "MEDIO", "BAJO")) it else "MEDIO"
+        }
+        val summary = json.optString("summary", "Análisis generado para revisión profesional.")
+        val recommendations = json.optString("recommendations", "Revisar cláusulas observadas antes de la firma.")
+        val findingsArray = json.optJSONArray("findings")
+        val findings = buildList {
+            if (findingsArray != null) {
+                for (i in 0 until findingsArray.length()) {
+                    val obj = findingsArray.optJSONObject(i) ?: continue
+                    val risk = obj.optString("riskLevel", "MEDIO").uppercase().let {
+                        if (it in setOf("ALTO", "MEDIO", "BAJO")) it else "MEDIO"
+                    }
+                    add(
+                        ContractFindingDraft(
+                            findingType = obj.optString("findingType", "Observación contractual").take(120),
+                            riskLevel = risk,
+                            clauseExcerpt = obj.optString("clauseExcerpt", "").take(2500),
+                            description = obj.optString("description", "").take(4500)
+                        )
+                    )
+                }
+            }
+        }
+        return ContractAnalysisOutput(
+            overallRisk = overallRisk,
+            summary = summary,
+            recommendations = recommendations,
+            findings = findings
+        )
     }
 }

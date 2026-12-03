@@ -14,7 +14,10 @@ import com.example.data.model.CaseStatus
 import com.example.data.model.ChatMessage
 import com.example.data.model.DocumentReviewStatus
 import com.example.data.model.LegalField
+import com.example.data.remote.LegalAiService
 import com.example.data.remote.LegalRagEngine
+import com.example.data.repository.LegalConsentPreferences
+import com.example.data.repository.LegalPrivacyPolicyData
 import com.example.data.repository.LegalRepository
 import com.example.data.repository.ParaguayanLawData
 import com.example.data.security.SecurityManager
@@ -42,6 +45,7 @@ class ExampleRobolectricTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        SecurityManager.resetCustomPinForTesting(context)
         db = Room.inMemoryDatabaseBuilder(context, LexiaDatabase::class.java)
             .allowMainThreadQueries()
             .build()
@@ -50,6 +54,7 @@ class ExampleRobolectricTest {
 
     @After
     fun tearDown() {
+        SecurityManager.resetCustomPinForTesting(context)
         db.close()
     }
 
@@ -229,5 +234,96 @@ class ExampleRobolectricTest {
         val hash = SecurityManager.generateSha256Checksum("LexiaPy-Test-2026")
         assertEquals(64, hash.length)
         assertTrue(SecurityManager.verifyPin("1234"))
+    }
+
+    @Test
+    fun `verify legal privacy policy completeness and section V texts`() {
+        assertEquals("2026-12-03", LegalPrivacyPolicyData.POLICY_VERSION)
+        assertEquals(4, LegalPrivacyPolicyData.sections.size)
+        assertEquals(listOf("titular", "privacidad", "ia", "terminos"), LegalPrivacyPolicyData.sections.map { it.id })
+
+        val fullPolicy = LegalPrivacyPolicyData.sections.joinToString("\n") { "${it.heading}\n${it.body}" }
+        assertTrue(fullPolicy.contains("Abg. Cristhian Paranderi"))
+        assertTrue(fullPolicy.contains("4.556.546"))
+        assertTrue(fullPolicy.contains("4556546-5"))
+        assertTrue(fullPolicy.contains("Félix Trujillo, Barrio Zeballos Cué, Asunción"))
+        assertTrue(fullPolicy.contains("+595 983 649 896"))
+        assertTrue(fullPolicy.contains("abgparanderi1@gmail.com"))
+        assertTrue(fullPolicy.contains("Ley N° 6534/2020"))
+        assertTrue(fullPolicy.contains("Art. 135"))
+        assertTrue(fullPolicy.contains("diez (10) días hábiles"))
+        assertFalse("No debe conservar referencias web heredadas", fullPolicy.contains("base44", ignoreCase = true))
+
+        assertEquals(
+            "He leído y acepto la Política de Privacidad, el Aviso Legal de IA y los Términos y Condiciones de Uso de LexIAParaguay.",
+            LegalPrivacyPolicyData.AUTH_CONSENT_CHECKBOX_TEXT
+        )
+        assertEquals(
+            "Aviso de IA: LexIAParaguay utiliza inteligencia artificial y puede cometer errores o citar normativa desactualizada. Sus respuestas son orientativas, no constituyen asesoramiento legal y requieren verificación obligatoria por un abogado matriculado. No ingrese datos sensibles sin anonimizar.",
+            LegalPrivacyPolicyData.CHAT_AI_DISCLAIMER_TEXT
+        )
+    }
+
+    @Test
+    fun `verify legal consent preferences persistence lifecycle`() {
+        LegalConsentPreferences.setPolicyAccepted(context, false)
+        assertFalse(LegalConsentPreferences.hasAcceptedCurrentPolicy(context))
+        assertEquals(0L, LegalConsentPreferences.getAcceptedTimestamp(context))
+
+        LegalConsentPreferences.setPolicyAccepted(context, true)
+        assertTrue(LegalConsentPreferences.hasAcceptedCurrentPolicy(context))
+        assertTrue(LegalConsentPreferences.getAcceptedTimestamp(context) > 0L)
+
+        LegalConsentPreferences.setPolicyAccepted(context, false)
+        assertFalse(LegalConsentPreferences.hasAcceptedCurrentPolicy(context))
+    }
+
+    @Test
+    fun `verify security manager custom PIN persistence and role storage`() {
+        assertTrue(SecurityManager.verifyPin("1234"))
+        assertFalse(SecurityManager.updatePin(context, "9999", "5678"))
+        assertFalse(SecurityManager.updatePin(context, "1234", "12"))
+        assertTrue(SecurityManager.updatePin(context, "1234", "567890"))
+
+        SecurityManager.initWithContext(context)
+        assertTrue(SecurityManager.verifyPin("567890"))
+        assertFalse(SecurityManager.verifyPin("1234"))
+
+        SecurityManager.resetCustomPinForTesting(context)
+        assertTrue(SecurityManager.verifyPin("1234"))
+
+        SecurityManager.savePlatformRole(context, "uid-123", "CLIENTE")
+        assertEquals("CLIENTE", SecurityManager.getSavedPlatformRole(context, "uid-123"))
+    }
+
+    @Test
+    fun `verify gemini 4 hydrogen model ids and contract JSON fence parsing`() {
+        assertEquals("gemini-4-hydrogen", LegalAiService.MODEL_CHAT_DEFAULT)
+        assertEquals("gemini-3.5-flash-lite", LegalAiService.MODEL_FAST_QUERY)
+        assertEquals("gemini-3.1-flash-tts-preview", LegalAiService.MODEL_TTS)
+
+        val fencedJson = """
+            ```json
+            {
+              "overallRisk": "ALTO",
+              "summary": "Cláusula penal desproporcionada conforme al Art. 454 del Código Civil.",
+              "recommendations": "Ajustar penalidad y fijar jurisdicción de Asunción.",
+              "findings": [
+                {
+                  "findingType": "Penalidad Desproporcionada",
+                  "riskLevel": "ALTO",
+                  "clauseExcerpt": "Multa diaria del 10% acumulativo.",
+                  "description": "Excede el límite razonable y es reducible judicialmente."
+                }
+              ]
+            }
+            ```
+        """.trimIndent()
+
+        val parsed = LegalAiService().parseContractAnalysisJson(fencedJson)
+        assertEquals("ALTO", parsed.overallRisk)
+        assertTrue(parsed.summary.contains("Art. 454"))
+        assertEquals(1, parsed.findings.size)
+        assertEquals("Penalidad Desproporcionada", parsed.findings.first().findingType)
     }
 }
