@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -27,7 +28,6 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
@@ -47,6 +47,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -61,7 +62,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +77,35 @@ import com.example.data.local.TemplateEntity
 import com.example.data.model.CaseStatus
 import com.example.data.model.DocumentReviewStatus
 import com.example.data.model.LegalField
+import com.example.ui.components.InstitutionalPhotoBanner
+import com.example.ui.components.LexiaCardBorder
+import com.example.ui.components.LexiaPhotoSlot
+import com.example.ui.theme.CormorantGaramondFamily
+import com.example.ui.theme.GoldMutedInk
+import com.example.ui.theme.GoldPrimary
+import com.example.ui.theme.GoldSoft
+import com.example.ui.theme.GoldTextInk
+import com.example.ui.theme.LineGoldSoft
+import com.example.ui.theme.LineWarm
+import com.example.ui.theme.LocalLexiaIsDark
+import com.example.ui.theme.StatusAppeal
+import com.example.ui.theme.StatusPending
+import com.example.ui.theme.StatusPendingBright
+import com.example.ui.theme.StatusResolved
+import com.example.ui.theme.StatusResolvedBright
+import com.example.ui.theme.StatusUrgent
+import com.example.ui.theme.StatusUrgentBright
+import com.example.ui.theme.StatusWebOfficial
+
+@Composable
+private fun harmonizedCaseStatusColor(status: CaseStatus, isDark: Boolean): Color = when (status) {
+    CaseStatus.ABIERTO -> StatusWebOfficial
+    CaseStatus.EN_TRAMITE -> if (isDark) StatusPendingBright else StatusPending
+    CaseStatus.AUTOS_PARA_SENTENCIA -> if (isDark) GoldSoft else GoldMutedInk
+    CaseStatus.APELACION -> StatusAppeal
+    CaseStatus.PLAZO_URGENTE -> if (isDark) StatusUrgentBright else StatusUrgent
+    CaseStatus.CONCLUIDO -> if (isDark) StatusResolvedBright else StatusResolved
+}
 
 @Composable
 fun CasesScreen(
@@ -140,6 +169,10 @@ fun CasesScreen(
     modifier: Modifier = Modifier
 ) {
     var showClientsDialog by remember { mutableStateOf(false) }
+    val isDark = LocalLexiaIsDark.current
+    val borderColor = if (isDark) LineGoldSoft else LineWarm
+    val goldAccent = if (isDark) GoldSoft else GoldMutedInk
+    val resolvedColor = if (isDark) StatusResolvedBright else StatusResolved
 
     val filteredCases = cases.filter { caseItem ->
         val matchesStatus = statusFilter == null || caseItem.status == statusFilter.name
@@ -157,8 +190,8 @@ fun CasesScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = onOpenNewCaseDialog,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
+                containerColor = GoldPrimary,
+                contentColor = GoldTextInk,
                 modifier = Modifier.testTag("add_case_fab")
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Nuevo Expediente")
@@ -174,17 +207,18 @@ fun CasesScreen(
         ) {
             // Header Search & Filters
             Surface(
-                tonalElevation = 2.dp,
+                tonalElevation = 0.dp,
                 color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, borderColor),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = onSearchChanged,
-                        placeholder = { Text("Buscar expediente por carátula, parte, N°...") },
+                        placeholder = { Text("Buscar expediente por carátula, parte, N°...", fontSize = 13.sp) },
                         leadingIcon = {
-                            Icon(Icons.Default.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Default.Search, contentDescription = null, tint = goldAccent)
                         },
                         trailingIcon = {
                             if (searchQuery.isNotBlank()) {
@@ -195,6 +229,10 @@ fun CasesScreen(
                         },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = GoldPrimary,
+                            unfocusedBorderColor = borderColor
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("case_search_input")
@@ -212,21 +250,34 @@ fun CasesScreen(
                         FilterChip(
                             selected = statusFilter == null,
                             onClick = { onStatusFilterSelected(null) },
-                            label = { Text("Todos (${cases.size})") },
+                            label = { Text("Todos (${cases.size})", fontWeight = FontWeight.SemiBold) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                selectedContainerColor = GoldPrimary,
+                                selectedLabelColor = GoldTextInk
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = statusFilter == null,
+                                borderColor = borderColor,
+                                selectedBorderColor = GoldPrimary
                             )
                         )
                         CaseStatus.entries.forEach { status ->
                             val count = cases.count { it.status == status.name }
+                            val stColor = harmonizedCaseStatusColor(status, isDark)
                             FilterChip(
                                 selected = statusFilter == status,
                                 onClick = { onStatusFilterSelected(if (statusFilter == status) null else status) },
                                 label = { Text("${status.label} ($count)") },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = Color(status.colorHex),
+                                    selectedContainerColor = stColor,
                                     selectedLabelColor = Color.White
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = statusFilter == status,
+                                    borderColor = borderColor,
+                                    selectedBorderColor = stColor
                                 )
                             )
                         }
@@ -253,10 +304,15 @@ fun CasesScreen(
                     FilterChip(
                         selected = false,
                         onClick = { showClientsDialog = true },
-                        label = { Text("Clientes/CRM (${clients.size})", fontSize = 11.sp) },
+                        label = { Text("Clientes/CRM (${clients.size})", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
                         leadingIcon = {
-                            Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Default.Person, contentDescription = null, tint = goldAccent, modifier = Modifier.size(14.dp))
                         },
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = false,
+                            borderColor = borderColor
+                        ),
                         modifier = Modifier.testTag("crm_clients_button")
                     )
                 }
@@ -266,40 +322,54 @@ fun CasesScreen(
                         imageVector = Icons.Default.Shield,
                         contentDescription = null,
                         modifier = Modifier.size(14.dp),
-                        tint = Color(0xFF10B981)
+                        tint = resolvedColor
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "SHA-256 E2EE",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF10B981)
+                        color = resolvedColor
                     )
                 }
             }
 
             if (filteredCases.isEmpty()) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(14.dp),
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    InstitutionalPhotoBanner(
+                        slot = LexiaPhotoSlot.CASES_BOARDROOM,
+                        eyebrow = "Despacho corporativo",
+                        title = "Visor de Expedientes y CRM",
+                        subtitle = "Trazabilidad procesal e integridad SHA-256",
+                        minHeight = 104.dp
+                    )
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = LexiaCardBorder(),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = "Sin expedientes registrados",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp
-                        )
-                        Text(
-                            text = "Cree un cliente en 'Clientes/CRM' y presione '+' para abrir su primer expediente real con documentos, plantillas, consultas IA y plazos.",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Sin expedientes registrados",
+                                fontFamily = CormorantGaramondFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 18.sp
+                            )
+                            Text(
+                                text = "Cree un cliente en 'Clientes/CRM' y presione '+' para abrir su primer expediente real con documentos, plantillas, consultas IA y plazos.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             } else {
@@ -309,6 +379,15 @@ fun CasesScreen(
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    item(key = "cases_boardroom_banner") {
+                        InstitutionalPhotoBanner(
+                            slot = LexiaPhotoSlot.CASES_BOARDROOM,
+                            eyebrow = "Despacho corporativo",
+                            title = "Visor de Expedientes y CRM",
+                            subtitle = "Trazabilidad procesal e integridad SHA-256",
+                            minHeight = 100.dp
+                        )
+                    }
                     items(filteredCases, key = { it.id }) { caseItem ->
                         CaseCard(
                             caseEntity = caseItem,
@@ -376,15 +455,17 @@ fun CaseCard(
     caseEntity: CaseEntity,
     onClick: () -> Unit
 ) {
+    val isDark = LocalLexiaIsDark.current
+    val goldAccent = if (isDark) GoldSoft else GoldMutedInk
     val statusEnum = runCatching { CaseStatus.valueOf(caseEntity.status) }.getOrDefault(CaseStatus.ABIERTO)
+    val statusColor = harmonizedCaseStatusColor(statusEnum, isDark)
 
     Card(
         onClick = onClick,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = LexiaCardBorder(),
         shape = RoundedCornerShape(14.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -397,31 +478,33 @@ fun CaseCard(
                     text = caseEntity.caseNumber,
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.primary
+                    color = goldAccent
                 )
 
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = Color(statusEnum.colorHex).copy(alpha = 0.15f)
+                    color = statusColor.copy(alpha = 0.15f),
+                    border = BorderStroke(1.dp, statusColor.copy(alpha = 0.3f))
                 ) {
                     Text(
                         text = statusEnum.label,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(statusEnum.colorHex),
+                        color = statusColor,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             Text(
                 text = caseEntity.title,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                lineHeight = 19.sp
+                fontFamily = CormorantGaramondFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 17.sp,
+                lineHeight = 21.sp,
+                color = MaterialTheme.colorScheme.onSurface
             )
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -464,9 +547,9 @@ fun CaseCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -475,14 +558,14 @@ fun CaseCard(
                         imageVector = Icons.Default.Lock,
                         contentDescription = null,
                         modifier = Modifier.size(11.dp),
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = goldAccent
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "SHA-256: ${caseEntity.encryptionHash.take(12)}...",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.primary
+                        color = goldAccent
                     )
                 }
 
@@ -522,6 +605,12 @@ fun CaseDetailDialog(
     onAnalyzeContractText: (docId: String, docName: String, text: String) -> Unit,
     onMarkContractReviewed: (ContractAnalysisEntity) -> Unit
 ) {
+    val isDark = LocalLexiaIsDark.current
+    val goldAccent = if (isDark) GoldSoft else GoldMutedInk
+    val resolvedColor = if (isDark) StatusResolvedBright else StatusResolved
+    val pendingColor = if (isDark) StatusPendingBright else StatusPending
+    val urgentColor = if (isDark) StatusUrgentBright else StatusUrgent
+
     val statusEnum = runCatching { CaseStatus.valueOf(caseEntity.status) }.getOrDefault(CaseStatus.ABIERTO)
     val fieldEnum = runCatching { LegalField.valueOf(caseEntity.legalField) }.getOrDefault(LegalField.CIVIL_COMERCIAL)
 
@@ -552,8 +641,8 @@ fun CaseDetailDialog(
                     Text(
                         text = caseEntity.caseNumber,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 16.sp
+                        color = goldAccent,
+                        fontSize = 14.sp
                     )
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Default.Close, contentDescription = "Cerrar")
@@ -561,8 +650,9 @@ fun CaseDetailDialog(
                 }
                 Text(
                     text = caseEntity.title,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
+                    fontFamily = CormorantGaramondFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 19.sp
                 )
             }
         },
@@ -608,11 +698,12 @@ fun CaseDetailDialog(
                             text = "Notas y Observaciones:",
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.primary
+                            color = goldAccent
                         )
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = LexiaCardBorder(),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
@@ -635,7 +726,8 @@ fun CaseDetailDialog(
 
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = LexiaCardBorder(),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(8.dp)) {
@@ -644,7 +736,7 @@ fun CaseDetailDialog(
                                     text = caseEntity.encryptionHash,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = goldAccent
                                 )
                             }
                         }
@@ -671,6 +763,7 @@ fun CaseDetailDialog(
                             Button(
                                 onClick = { showTemplateDialog = true },
                                 enabled = !isGeneratingDocument,
+                                colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = GoldTextInk),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -700,12 +793,13 @@ fun CaseDetailDialog(
                                 val revEnum = runCatching { DocumentReviewStatus.valueOf(doc.estadoRevision) }
                                     .getOrDefault(DocumentReviewStatus.BORRADOR_IA)
                                 val badgeColor = when (revEnum) {
-                                    DocumentReviewStatus.REVISADO_APROBADO -> Color(0xFF10B981)
-                                    DocumentReviewStatus.BORRADOR_IA -> Color(0xFFF59E0B)
-                                    DocumentReviewStatus.ADJUNTO_ORIGINAL -> MaterialTheme.colorScheme.primary
+                                    DocumentReviewStatus.REVISADO_APROBADO -> resolvedColor
+                                    DocumentReviewStatus.BORRADOR_IA -> pendingColor
+                                    DocumentReviewStatus.ADJUNTO_ORIGINAL -> goldAccent
                                 }
                                 Card(
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                                    border = LexiaCardBorder(),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -730,7 +824,7 @@ fun CaseDetailDialog(
                                             TextButton(onClick = { onExportDocPdf(doc) }) { Text("PDF", fontSize = 11.sp) }
                                             TextButton(onClick = { onExportDocx(doc) }) { Text("DOCX", fontSize = 11.sp) }
                                             IconButton(onClick = { onDeleteDocument(doc) }) {
-                                                Icon(Icons.Default.Delete, contentDescription = "Eliminar doc", tint = Color(0xFFEF4444), modifier = Modifier.size(16.dp))
+                                                Icon(Icons.Default.Delete, contentDescription = "Eliminar doc", tint = urgentColor, modifier = Modifier.size(16.dp))
                                             }
                                         }
                                     }
@@ -745,6 +839,7 @@ fun CaseDetailDialog(
                                 analyzingTargetDoc = caseDocuments.firstOrNull()
                                 showContractDialog = true
                             },
+                            colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = GoldTextInk),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -761,7 +856,8 @@ fun CaseDetailDialog(
                                         onSelectAnalysis(analysis.id)
                                         showContractDialog = true
                                     },
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                                    border = LexiaCardBorder(),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(modifier = Modifier.padding(10.dp)) {
@@ -779,12 +875,13 @@ fun CaseDetailDialog(
                         } else {
                             caseConversations.forEach { conv ->
                                 Card(
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                                    border = LexiaCardBorder(),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(modifier = Modifier.padding(10.dp)) {
                                         Text(conv.titulo, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                        Text("Consulta vinculada al expediente", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+                                        Text("Consulta vinculada al expediente", fontSize = 10.sp, color = goldAccent)
                                     }
                                 }
                             }
@@ -794,14 +891,17 @@ fun CaseDetailDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onDismiss) {
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = GoldTextInk)
+            ) {
                 Text("Cerrar")
             }
         },
         dismissButton = {
             OutlinedButton(
                 onClick = onDelete,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEF4444))
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = urgentColor)
             ) {
                 Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
@@ -902,8 +1002,9 @@ fun NewCaseDialog(
         title = {
             Text(
                 text = "Registrar Nuevo Expediente",
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp
+                fontFamily = CormorantGaramondFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 20.sp
             )
         },
         text = {

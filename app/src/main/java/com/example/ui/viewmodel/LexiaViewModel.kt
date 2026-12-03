@@ -51,6 +51,7 @@ import com.example.data.security.SecurityManager
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.example.ui.theme.ThemePreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -100,8 +101,8 @@ class LexiaViewModel(
     private val _platformRole = MutableStateFlow(PlatformRole.ABOGADO)
     val platformRole: StateFlow<PlatformRole> = _platformRole.asStateFlow()
 
-    // Dark Mode Toggle
-    private val _isDarkTheme = MutableStateFlow(false)
+    // Dark Mode Toggle (persisted)
+    private val _isDarkTheme = MutableStateFlow(ThemePreferences.isDarkTheme(application))
     val isDarkTheme: StateFlow<Boolean> = _isDarkTheme.asStateFlow()
 
     // Data from Room (13-table Master Schema)
@@ -384,7 +385,13 @@ class LexiaViewModel(
     }
 
     fun toggleDarkTheme() {
-        _isDarkTheme.value = !_isDarkTheme.value
+        val next = !_isDarkTheme.value
+        _isDarkTheme.value = next
+        ThemePreferences.setDarkTheme(getApplication(), next)
+        showFeedback(
+            if (next) "Modo oscuro activado · identidad nocturna"
+            else "Modo claro activado · papel cálido"
+        )
     }
 
     // --- Chat Jurídico IA, RAG Híbrido, TTS & Verificación (HU-001, HU-002) ---

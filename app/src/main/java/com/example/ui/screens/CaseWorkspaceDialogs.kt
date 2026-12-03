@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -56,6 +57,26 @@ import com.example.data.local.TemplateEntity
 import com.example.data.model.ClientType
 import com.example.data.model.CrmStatus
 import com.example.data.model.RiskLevel
+import com.example.ui.components.LexiaCardBorder
+import com.example.ui.theme.CormorantGaramondFamily
+import com.example.ui.theme.GoldMutedInk
+import com.example.ui.theme.GoldPrimary
+import com.example.ui.theme.GoldSoft
+import com.example.ui.theme.GoldTextInk
+import com.example.ui.theme.LocalLexiaIsDark
+import com.example.ui.theme.StatusPending
+import com.example.ui.theme.StatusPendingBright
+import com.example.ui.theme.StatusResolved
+import com.example.ui.theme.StatusResolvedBright
+import com.example.ui.theme.StatusUrgent
+import com.example.ui.theme.StatusUrgentBright
+
+@Composable
+private fun harmonizedRiskColor(level: RiskLevel, isDark: Boolean): Color = when (level) {
+    RiskLevel.ALTO -> if (isDark) StatusUrgentBright else StatusUrgent
+    RiskLevel.MEDIO -> if (isDark) StatusPendingBright else StatusPending
+    RiskLevel.BAJO -> if (isDark) StatusResolvedBright else StatusResolved
+}
 
 @Composable
 fun ClientsCrmDialog(
@@ -75,6 +96,10 @@ fun ClientsCrmDialog(
     ) -> Unit,
     onDeleteClient: (ClientEntity) -> Unit
 ) {
+    val isDark = LocalLexiaIsDark.current
+    val goldAccent = if (isDark) GoldSoft else GoldMutedInk
+    val urgentColor = if (isDark) StatusUrgentBright else StatusUrgent
+
     var editingClient by remember { mutableStateOf<ClientEntity?>(null) }
     var showForm by remember { mutableStateOf(false) }
 
@@ -96,15 +121,23 @@ fun ClientsCrmDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Clientes & CRM Jurídico", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                TextButton(onClick = {
-                    editingClient = null
-                    nombre = ""; apellido = ""; documento = ""; telefono = ""
-                    email = ""; direccion = ""; honorariosText = "0"
-                    tipoCliente = ClientType.PERSONA_FISICA
-                    estadoCrm = CrmStatus.ACTIVO
-                    showForm = !showForm
-                }) {
+                Text(
+                    "Clientes & CRM Jurídico",
+                    fontFamily = CormorantGaramondFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 20.sp
+                )
+                TextButton(
+                    onClick = {
+                        editingClient = null
+                        nombre = ""; apellido = ""; documento = ""; telefono = ""
+                        email = ""; direccion = ""; honorariosText = "0"
+                        tipoCliente = ClientType.PERSONA_FISICA
+                        estadoCrm = CrmStatus.ACTIVO
+                        showForm = !showForm
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = goldAccent)
+                ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Text(if (showForm) "Ver Lista" else "Nuevo")
                 }
@@ -155,6 +188,10 @@ fun ClientsCrmDialog(
                             showForm = false
                         },
                         enabled = nombre.isNotBlank() && documento.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = GoldPrimary,
+                            contentColor = GoldTextInk
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(if (editingClient == null) "Guardar Cliente" else "Actualizar Cliente")
@@ -164,7 +201,8 @@ fun ClientsCrmDialog(
                 } else {
                     clients.forEach { c ->
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
+                            border = LexiaCardBorder(),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
@@ -187,13 +225,13 @@ fun ClientsCrmDialog(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("${c.nombre} ${c.apellido}".trim(), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                    Text("Doc: ${c.documento} • CRM: ${c.estadoCrm}", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                                    Text("Doc: ${c.documento} • CRM: ${c.estadoCrm}", fontSize = 11.sp, color = goldAccent)
                                     if (c.honorariosGs > 0L) {
                                         Text("Honorarios: Gs. ${c.honorariosGs}", fontSize = 11.sp)
                                     }
                                 }
                                 IconButton(onClick = { onDeleteClient(c) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Eliminar cliente", tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.Delete, contentDescription = "Eliminar cliente", tint = urgentColor, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -232,7 +270,14 @@ fun TemplateGeneratorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Generar Documento desde Plantilla", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+        title = {
+            Text(
+                "Generar Documento desde Plantilla",
+                fontFamily = CormorantGaramondFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 19.sp
+            )
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -300,7 +345,11 @@ fun TemplateGeneratorDialog(
                         onDismiss()
                     }
                 },
-                enabled = currentTpl != null
+                enabled = currentTpl != null,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = GoldPrimary,
+                    contentColor = GoldTextInk
+                )
             ) {
                 Text("Generar Borrador")
             }
@@ -322,6 +371,10 @@ fun DocumentEditorVersionDialog(
     onExportPdf: (DocumentEntity) -> Unit,
     onExportDocx: (DocumentEntity) -> Unit
 ) {
+    val isDark = LocalLexiaIsDark.current
+    val resolvedColor = if (isDark) StatusResolvedBright else StatusResolved
+    val urgentColor = if (isDark) StatusUrgentBright else StatusUrgent
+
     var editedContent by remember(document.id) { mutableStateOf(document.contenido) }
     var compareWithDoc by remember { mutableStateOf<DocumentEntity?>(null) }
 
@@ -337,7 +390,12 @@ fun DocumentEditorVersionDialog(
         onDismissRequest = onDismiss,
         title = {
             Column {
-                Text("${document.nombre} (v${document.version})", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(
+                    "${document.nombre} (v${document.version})",
+                    fontFamily = CormorantGaramondFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 19.sp
+                )
                 Text("Estado: ${document.estadoRevision} • SHA-256: ${document.sha256Hash.take(12)}...", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
             }
         },
@@ -354,7 +412,11 @@ fun DocumentEditorVersionDialog(
                         Text("DOCX", fontSize = 11.sp)
                     }
                     if (document.estadoRevision != "REVISADO_APROBADO") {
-                        Button(onClick = { onApprove(document) }, modifier = Modifier.weight(1f)) {
+                        Button(
+                            onClick = { onApprove(document) },
+                            colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = GoldTextInk),
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Text("Aprobar", fontSize = 11.sp)
                         }
                     }
@@ -375,6 +437,7 @@ fun DocumentEditorVersionDialog(
                         onDismiss()
                     },
                     enabled = editedContent.isNotBlank(),
+                    colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = GoldTextInk),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Guardar como Nueva Versión (v${document.version + 1})")
@@ -384,7 +447,8 @@ fun DocumentEditorVersionDialog(
                     Text("Historial y Comparación de Versiones:", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     relatedVersions.forEach { ver ->
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+                            border = LexiaCardBorder(),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -418,16 +482,17 @@ fun DocumentEditorVersionDialog(
                     val removed = (otherLines - currentLines).take(5)
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        border = LexiaCardBorder(),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(8.dp)) {
                             Text("Comparación v${document.version} vs v${other.version}:", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                             added.forEach { line ->
-                                if (line.isNotBlank()) Text("+ $line", fontSize = 10.sp, color = Color(0xFF047857))
+                                if (line.isNotBlank()) Text("+ $line", fontSize = 10.sp, color = resolvedColor)
                             }
                             removed.forEach { line ->
-                                if (line.isNotBlank()) Text("- $line", fontSize = 10.sp, color = Color(0xFFB91C1C))
+                                if (line.isNotBlank()) Text("- $line", fontSize = 10.sp, color = urgentColor)
                             }
                             if (added.isEmpty() && removed.isEmpty()) {
                                 Text("Sin diferencias de texto entre ambas versiones.", fontSize = 10.sp)
@@ -455,6 +520,9 @@ fun ContractAnalysisDialog(
     onMarkReviewed: (ContractAnalysisEntity) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val isDark = LocalLexiaIsDark.current
+    val resolvedColor = if (isDark) StatusResolvedBright else StatusResolved
+
     var docName by remember { mutableStateOf(initialTitle) }
     var contractText by remember { mutableStateOf(initialText) }
     var activeAnalysisId by remember(existingAnalyses) { mutableStateOf(existingAnalyses.firstOrNull()?.id) }
@@ -463,7 +531,14 @@ fun ContractAnalysisDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Análisis Contractual con IA (HU-009 / HU-010)", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+        title = {
+            Text(
+                "Análisis Contractual con IA (HU-009 / HU-010)",
+                fontFamily = CormorantGaramondFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 19.sp
+            )
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -487,6 +562,7 @@ fun ContractAnalysisDialog(
                 Button(
                     onClick = { onRunAnalysis(docName.ifBlank { "Contrato" }, contractText) },
                     enabled = contractText.isNotBlank() && !isAnalyzing,
+                    colors = ButtonDefaults.buttonColors(containerColor = GoldPrimary, contentColor = GoldTextInk),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(if (isAnalyzing) "Analizando cláusulas..." else "Ejecutar Análisis de Riesgos")
@@ -508,15 +584,17 @@ fun ContractAnalysisDialog(
 
                 activeAnalysis?.let { analysis ->
                     val riskEnum = runCatching { RiskLevel.valueOf(analysis.riesgoGeneral) }.getOrDefault(RiskLevel.MEDIO)
+                    val riskTint = harmonizedRiskColor(riskEnum, isDark)
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(riskEnum.colorHex).copy(alpha = 0.1f)),
+                        colors = CardDefaults.cardColors(containerColor = riskTint.copy(alpha = 0.12f)),
+                        border = LexiaCardBorder(),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Warning, contentDescription = null, tint = Color(riskEnum.colorHex), modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Warning, contentDescription = null, tint = riskTint, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Riesgo General: ${riskEnum.label}", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(riskEnum.colorHex))
+                                Text("Riesgo General: ${riskEnum.label}", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = riskTint)
                             }
                             Text(analysis.resumen, fontSize = 12.sp)
                             Text("Recomendaciones: ${analysis.recomendaciones}", fontSize = 11.sp, fontWeight = FontWeight.Medium)
@@ -526,9 +604,9 @@ fun ContractAnalysisDialog(
                                 }
                             } else {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(14.dp))
+                                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = resolvedColor, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Revisado y aprobado por profesional", fontSize = 11.sp, color = Color(0xFF10B981), fontWeight = FontWeight.SemiBold)
+                                    Text("Revisado y aprobado por profesional", fontSize = 11.sp, color = resolvedColor, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -536,13 +614,15 @@ fun ContractAnalysisDialog(
 
                     selectedFindings.forEach { finding ->
                         val fRisk = runCatching { RiskLevel.valueOf(finding.nivelRiesgo) }.getOrDefault(RiskLevel.MEDIO)
+                        val fRiskTint = harmonizedRiskColor(fRisk, isDark)
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = Color(fRisk.colorHex).copy(alpha = 0.08f),
+                            color = fRiskTint.copy(alpha = 0.10f),
+                            border = LexiaCardBorder(),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(8.dp)) {
-                                Text("[${finding.nivelRiesgo}] ${finding.tipo}", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(fRisk.colorHex))
+                                Text("[${finding.nivelRiesgo}] ${finding.tipo}", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = fRiskTint)
                                 if (finding.clausulaFragmento.isNotBlank()) {
                                     Text("\"${finding.clausulaFragmento}\"", fontSize = 10.sp, fontFamily = FontFamily.Monospace)
                                 }

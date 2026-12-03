@@ -75,6 +75,24 @@ import com.example.data.local.ConversationEntity
 import com.example.data.local.MessageEntity
 import com.example.data.model.ChatMessage
 import com.example.data.model.TtsPlaybackState
+import com.example.ui.components.LexiaCardBorder
+import com.example.ui.theme.CormorantGaramondFamily
+import com.example.ui.theme.CreamHeadline
+import com.example.ui.theme.GoldMutedInk
+import com.example.ui.theme.GoldPrimary
+import com.example.ui.theme.GoldSoft
+import com.example.ui.theme.LineGoldSoft
+import com.example.ui.theme.LineWarm
+import com.example.ui.theme.LocalLexiaIsDark
+import com.example.ui.theme.Navy700
+import com.example.ui.theme.Navy900
+import com.example.ui.theme.StatusPending
+import com.example.ui.theme.StatusPendingBright
+import com.example.ui.theme.StatusResolved
+import com.example.ui.theme.StatusResolvedBright
+import com.example.ui.theme.StatusUrgent
+import com.example.ui.theme.StatusUrgentBright
+import com.example.ui.theme.StatusWebOfficial
 import kotlinx.coroutines.flow.Flow
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -98,6 +116,12 @@ fun ChatMessageItem(
     }
     var showThinking by remember(message.id) { mutableStateOf(false) }
 
+    val isDark = LocalLexiaIsDark.current
+    val goldAccent = if (isDark) GoldSoft else GoldMutedInk
+    val errorColor = if (isDark) StatusUrgentBright else StatusUrgent
+    val userContainerColor = if (isDark) Navy700 else Navy900
+    val userTextColor = CreamHeadline
+
     val isTtsLoading = ttsState.activeMessageId == message.id && ttsState.isLoading
     val isTtsPlaying = ttsState.activeMessageId == message.id && ttsState.isPlaying
 
@@ -110,15 +134,15 @@ fun ChatMessageItem(
         if (!isUser) {
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
-                    .background(if (message.isError) Color(0xFFEF4444) else MaterialTheme.colorScheme.primary),
+                    .background(if (message.isError) errorColor else Navy900),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.Gavel,
                     contentDescription = "LexiaPy Asistente",
-                    tint = MaterialTheme.colorScheme.onPrimary,
+                    tint = if (message.isError) CreamHeadline else GoldSoft,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -132,19 +156,22 @@ fun ChatMessageItem(
             Card(
                 colors = CardDefaults.cardColors(
                     containerColor = when {
-                        message.isError -> Color(0xFFEF4444).copy(alpha = 0.12f)
-                        isUser -> MaterialTheme.colorScheme.primary
+                        message.isError -> errorColor.copy(alpha = 0.14f)
+                        isUser -> userContainerColor
                         else -> MaterialTheme.colorScheme.surface
                     }
                 ),
-                border = if (!isUser && !message.isError) {
-                    BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                } else null,
+                border = when {
+                    message.isError -> BorderStroke(1.dp, errorColor.copy(alpha = 0.45f))
+                    isUser && isDark -> BorderStroke(1.dp, GoldSoft.copy(alpha = 0.25f))
+                    !isUser -> LexiaCardBorder()
+                    else -> null
+                },
                 shape = RoundedCornerShape(
-                    topStart = 18.dp,
-                    topEnd = 18.dp,
-                    bottomStart = if (isUser) 18.dp else 4.dp,
-                    bottomEnd = if (isUser) 4.dp else 18.dp
+                    topStart = 16.dp,
+                    topEnd = 16.dp,
+                    bottomStart = if (isUser) 16.dp else 4.dp,
+                    bottomEnd = if (isUser) 4.dp else 16.dp
                 ),
                 elevation = CardDefaults.cardElevation(defaultElevation = if (isUser) 2.dp else 1.dp)
             ) {
@@ -168,11 +195,11 @@ fun ChatMessageItem(
                             text = headerText,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
+                            letterSpacing = 0.9.sp,
                             color = if (isUser) {
-                                MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f)
+                                GoldSoft
                             } else {
-                                MaterialTheme.colorScheme.primary
+                                goldAccent
                             }
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -181,7 +208,7 @@ fun ChatMessageItem(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                             color = if (isUser) {
-                                MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.78f)
+                                userTextColor.copy(alpha = 0.78f)
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
@@ -236,7 +263,8 @@ fun ChatMessageItem(
                         val sa = message.structuredAnswer
                         Text(
                             text = sa.titulo,
-                            fontSize = 15.sp,
+                            fontFamily = CormorantGaramondFamily,
+                            fontSize = 19.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -253,7 +281,7 @@ fun ChatMessageItem(
                                 text = "Normativa aplicable:",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
+                                color = goldAccent
                             )
                             sa.normativaAplicable.forEach { norm ->
                                 Text(
@@ -286,8 +314,8 @@ fun ChatMessageItem(
                             fontSize = if (message.isDraftTemplate) 12.sp else 14.sp,
                             fontFamily = if (message.isDraftTemplate) FontFamily.Monospace else FontFamily.Default,
                             color = when {
-                                message.isError -> Color(0xFFB91C1C)
-                                isUser -> MaterialTheme.colorScheme.onPrimary
+                                message.isError -> errorColor
+                                isUser -> userTextColor
                                 else -> MaterialTheme.colorScheme.onSurface
                             },
                             lineHeight = if (message.isDraftTemplate) 18.sp else 20.sp
@@ -327,7 +355,7 @@ fun ChatMessageItem(
                             text = "Fuentes Recuperadas (RAG / Web):",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = goldAccent
                         )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -336,16 +364,16 @@ fun ChatMessageItem(
                         ) {
                             message.citations.forEach { citation ->
                                 Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                                    border = CardDefaults.outlinedCardBorder()
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    border = BorderStroke(1.dp, if (isDark) LineGoldSoft else LineWarm)
                                 ) {
                                     Text(
                                         text = "§ $citation",
                                         fontSize = 10.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = goldAccent,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
                             }
@@ -523,12 +551,13 @@ fun CitationVerificationDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                val isDarkDialog = LocalLexiaIsDark.current
                 state.items.forEach { item ->
                     val badgeColor = when (item.status) {
-                        CitationVerificationStatus.VERIFICADA_CORPUS -> Color(0xFF10B981)
-                        CitationVerificationStatus.RESPALDO_WEB_OFICIAL -> Color(0xFF3B82F6)
-                        CitationVerificationStatus.NORMA_CON_REFORMA -> Color(0xFFF59E0B)
-                        CitationVerificationStatus.REQUIERE_VERIFICACION -> Color(0xFFEF4444)
+                        CitationVerificationStatus.VERIFICADA_CORPUS -> if (isDarkDialog) StatusResolvedBright else StatusResolved
+                        CitationVerificationStatus.RESPALDO_WEB_OFICIAL -> StatusWebOfficial
+                        CitationVerificationStatus.NORMA_CON_REFORMA -> if (isDarkDialog) StatusPendingBright else StatusPending
+                        CitationVerificationStatus.REQUIERE_VERIFICACION -> if (isDarkDialog) StatusUrgentBright else StatusUrgent
                     }
                     Card(
                         colors = CardDefaults.cardColors(
@@ -779,7 +808,7 @@ fun ChatCaseAndHistoryDialogs(
                         Text(
                             "Cree primero un expediente en la pestaña Expedientes para asociar la consulta.",
                             fontSize = 12.sp,
-                            color = Color(0xFFEF4444)
+                            color = MaterialTheme.colorScheme.error
                         )
                     } else {
                         cases.forEach { c ->

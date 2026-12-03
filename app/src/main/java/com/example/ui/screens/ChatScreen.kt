@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,6 +68,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -82,7 +84,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -103,6 +104,22 @@ import com.example.data.model.LegalField
 import com.example.data.model.PendingChatAttachment
 import com.example.data.model.TtsPlaybackState
 import com.example.data.model.UserProfile
+import com.example.ui.components.EnvironmentPhotoCard
+import com.example.ui.components.InstitutionalPhotoBanner
+import com.example.ui.components.LexiaEyebrowLabel
+import com.example.ui.components.LexiaPhotoSlot
+import com.example.ui.theme.CormorantGaramondFamily
+import com.example.ui.theme.GoldMutedInk
+import com.example.ui.theme.GoldPrimary
+import com.example.ui.theme.GoldSoft
+import com.example.ui.theme.GoldTextInk
+import com.example.ui.theme.LineGoldSoft
+import com.example.ui.theme.LineWarm
+import com.example.ui.theme.LocalLexiaIsDark
+import com.example.ui.theme.Navy900
+import com.example.ui.theme.Navy950
+import com.example.ui.theme.SidebarDark
+import com.example.ui.theme.SidebarLight
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -149,6 +166,9 @@ fun ChatScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val isDark = LocalLexiaIsDark.current
+    val borderColor = if (isDark) LineGoldSoft else LineWarm
+    val goldAccent = if (isDark) GoldSoft else GoldMutedInk
 
     var showLinkCaseDialog by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
@@ -209,7 +229,7 @@ fun ChatScreen(
     // Auto-scroll smoothly whenever messages arrive or stream text grows
     val lastTextLen = messages.lastOrNull()?.text?.length ?: 0
     LaunchedEffect(messages.size, lastTextLen, isGenerating) {
-        if (messages.isNotEmpty()) {
+        if (messages.size > 1) {
             listState.animateScrollToItem(messages.size - 1)
         }
     }
@@ -232,26 +252,43 @@ fun ChatScreen(
         )
     }
 
+    val drawerItemColors = NavigationDrawerItemDefaults.colors(
+        selectedContainerColor = GoldPrimary.copy(alpha = 0.20f),
+        selectedIconColor = goldAccent,
+        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        unselectedTextColor = MaterialTheme.colorScheme.onSurface
+    )
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ModalDrawerSheet {
+            ModalDrawerSheet(
+                drawerContainerColor = if (isDark) SidebarDark else SidebarLight
+            ) {
                 Column(
                     modifier = Modifier
                         .verticalScroll(rememberScrollState())
-                        .padding(vertical = 12.dp)
+                        .padding(vertical = 14.dp, horizontal = 8.dp)
                 ) {
+                    LexiaEyebrowLabel(
+                        text = "Estudio Jurídico · Consultas",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                    )
                     Text(
                         text = "LexiaPy · Consultas y Contexto",
+                        fontFamily = CormorantGaramondFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        fontSize = 20.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     )
+                    HorizontalDivider(color = borderColor, modifier = Modifier.padding(bottom = 8.dp))
                     NavigationDrawerItem(
                         label = { Text("Nueva consulta") },
                         icon = { Icon(Icons.Default.AddComment, contentDescription = null) },
                         selected = false,
+                        colors = drawerItemColors,
                         onClick = {
                             scope.launch { drawerState.close() }
                             onNewConversation()
@@ -263,6 +300,7 @@ fun ChatScreen(
                         },
                         icon = { Icon(Icons.Default.Folder, contentDescription = null) },
                         selected = linkedCase != null,
+                        colors = drawerItemColors,
                         onClick = {
                             scope.launch { drawerState.close() }
                             showLinkCaseDialog = true
@@ -272,6 +310,7 @@ fun ChatScreen(
                         label = { Text("Guardar consulta en expediente") },
                         icon = { Icon(Icons.Default.BookmarkAdd, contentDescription = null) },
                         selected = false,
+                        colors = drawerItemColors,
                         onClick = {
                             scope.launch { drawerState.close() }
                             showSaveDialog = true
@@ -281,25 +320,24 @@ fun ChatScreen(
                         label = { Text("Historial guardado (${savedConversations.size})") },
                         icon = { Icon(Icons.Default.History, contentDescription = null) },
                         selected = false,
+                        colors = drawerItemColors,
                         onClick = {
                             scope.launch { drawerState.close() }
                             showHistoryDialog = true
                         }
                     )
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                    Text(
+                    HorizontalDivider(color = borderColor, modifier = Modifier.padding(vertical = 10.dp))
+                    LexiaEyebrowLabel(
                         text = "Consultas sugeridas (${userProfile.label})",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                     )
                     quickQuestions.forEach { q ->
                         NavigationDrawerItem(
                             label = { Text(q, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                             icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp)) },
                             selected = false,
+                            colors = drawerItemColors,
                             onClick = {
                                 scope.launch { drawerState.close() }
                                 onSendMessage(q)
@@ -320,7 +358,7 @@ fun ChatScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -348,7 +386,8 @@ fun ChatScreen(
                     if (isTemporaryChat) {
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.secondaryContainer
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.4f))
                         ) {
                             Text(
                                 text = "Chat temporal",
@@ -361,7 +400,8 @@ fun ChatScreen(
                     } else if (linkedCase != null) {
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            border = BorderStroke(1.dp, borderColor)
                         ) {
                             Text(
                                 text = linkedCase.caseNumber,
@@ -381,12 +421,14 @@ fun ChatScreen(
                         }
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surfaceVariant
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, borderColor)
                         ) {
                             Text(
                                 text = badge,
                                 fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = goldAccent,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -410,7 +452,7 @@ fun ChatScreen(
                     Icon(
                         imageVector = if (isTemporaryChat) Icons.Default.TimerOff else Icons.Default.HistoryToggleOff,
                         contentDescription = "Alternar chat temporal",
-                        tint = if (isTemporaryChat) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = if (isTemporaryChat) goldAccent else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -424,7 +466,8 @@ fun ChatScreen(
                 ) {
                     LinearProgressIndicator(
                         modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.primary
+                        color = GoldPrimary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant
                     )
                     Text(
                         text = "${selectedAnalysisOption.label} · Consultando RAG jurídico y Gemini...",
@@ -442,9 +485,42 @@ fun ChatScreen(
                     .weight(1f)
                     .fillMaxWidth()
                     .testTag("chat_messages_list"),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (messages.size <= 1) {
+                    item(key = "chat_institutional_hero") {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            InstitutionalPhotoBanner(
+                                slot = LexiaPhotoSlot.CHAT_DESK,
+                                eyebrow = "Asistente jurídico inteligente · Paraguay",
+                                title = "Panel del despacho: consultas, normativa y dictámenes",
+                                subtitle = "Constitución Nacional, Códigos vigentes y jurisprudencia CSJ",
+                                minHeight = 136.dp
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                EnvironmentPhotoCard(
+                                    slot = LexiaPhotoSlot.SHOWCASE_READING,
+                                    title = "Biblioteca jurídica",
+                                    subtitle = "Doctrina y precedentes",
+                                    height = 92.dp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                EnvironmentPhotoCard(
+                                    slot = LexiaPhotoSlot.CASES_BOARDROOM,
+                                    title = "Estrategia legal",
+                                    subtitle = "Decisiones informadas",
+                                    height = 92.dp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+
                 items(messages, key = { it.id }) { message ->
                     ChatMessageItem(
                         message = message,
@@ -493,351 +569,355 @@ fun ChatScreen(
 
             // Fixed bottom input dock
             Surface(
-                tonalElevation = 6.dp,
+                tonalElevation = 0.dp,
                 color = MaterialTheme.colorScheme.surface,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (pendingAttachment != null) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(thickness = 1.dp, color = borderColor)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (pendingAttachment != null) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, borderColor),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
-                                    text = "Adjunto: ${pendingAttachment.name}",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                IconButton(
-                                    onClick = onClearAttachment,
-                                    modifier = Modifier.size(28.dp)
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = "Quitar adjunto",
-                                        modifier = Modifier.size(16.dp)
+                                    Text(
+                                        text = "Adjunto: ${pendingAttachment.name}",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
                                     )
+                                    IconButton(
+                                        onClick = onClearAttachment,
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Quitar adjunto",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    // Centered vertically expandable text input + send button
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = inputText,
-                            onValueChange = onInputChanged,
-                            placeholder = {
-                                Text(
-                                    text = if (userProfile == UserProfile.ABOGADO) {
-                                        "Consulta jurídica paraguaya (ej: Art. 396 CPC, prescripción)..."
-                                    } else {
-                                        "Escribe tu consulta legal en lenguaje sencillo..."
-                                    },
-                                    fontSize = 13.sp,
-                                    maxLines = 2
-                                )
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("chat_input_field"),
-                            minLines = 1,
-                            maxLines = 6,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                            keyboardActions = KeyboardActions(
-                                onSend = {
-                                    if (!isGenerating && (inputText.isNotBlank() || pendingAttachment != null)) {
-                                        onSendMessage(null)
-                                    }
-                                }
-                            ),
-                            shape = RoundedCornerShape(20.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-                            )
-                        )
-
-                        val canSend = !isGenerating && (inputText.isNotBlank() || pendingAttachment != null)
-                        IconButton(
-                            onClick = { onSendMessage(null) },
-                            enabled = canSend,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (canSend) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.surfaceVariant
-                                )
-                                .testTag("chat_send_button")
-                        ) {
-                            if (isGenerating) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Send,
-                                    contentDescription = "Enviar consulta",
-                                    tint = if (canSend) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-
-                    // Icon-only bottom toolbar: Left Attach, Center Analyze + More (...), Right Black Circular Mic
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        // Left: Attach icon-only button
-                        Box {
-                            IconButton(
-                                onClick = {
-                                    attachMenuExpanded = true
-                                    showBubbleHint("Adjuntar imagen o documento para analizar")
-                                },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("chat_attach_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AttachFile,
-                                    contentDescription = "Adjuntar archivo",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = attachMenuExpanded,
-                                onDismissRequest = { attachMenuExpanded = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Desde el dispositivo") },
-                                    leadingIcon = { Icon(Icons.Default.Smartphone, contentDescription = null) },
-                                    onClick = {
-                                        attachMenuExpanded = false
-                                        deviceImagePicker.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                        )
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Desde el almacenamiento") },
-                                    leadingIcon = { Icon(Icons.Default.FolderOpen, contentDescription = null) },
-                                    onClick = {
-                                        attachMenuExpanded = false
-                                        storageDocumentPicker.launch(
-                                            arrayOf("application/pdf", "text/*", "application/json")
-                                        )
-                                    }
-                                )
-                            }
-                        }
-
-                        // Center: Analyze (6 modes) + More options (...) — both icon-only
+                        // Centered vertically expandable text input + send button
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Bottom,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box {
-                                IconButton(
-                                    onClick = {
-                                        analyzeMenuExpanded = true
-                                        showBubbleHint("Modo Analizar (${selectedAnalysisOption.label})")
-                                    },
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .testTag("chat_analyze_button")
-                                ) {
+                            OutlinedTextField(
+                                value = inputText,
+                                onValueChange = onInputChanged,
+                                placeholder = {
+                                    Text(
+                                        text = if (userProfile == UserProfile.ABOGADO) {
+                                            "Consulta jurídica paraguaya (ej: Art. 396 CPC, prescripción)..."
+                                        } else {
+                                            "Escribe tu consulta legal en lenguaje sencillo..."
+                                        },
+                                        fontSize = 13.sp,
+                                        maxLines = 2
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("chat_input_field"),
+                                minLines = 1,
+                                maxLines = 6,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                                keyboardActions = KeyboardActions(
+                                    onSend = {
+                                        if (!isGenerating && (inputText.isNotBlank() || pendingAttachment != null)) {
+                                            onSendMessage(null)
+                                        }
+                                    }
+                                ),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = GoldPrimary,
+                                    unfocusedBorderColor = borderColor
+                                )
+                            )
+
+                            val canSend = !isGenerating && (inputText.isNotBlank() || pendingAttachment != null)
+                            IconButton(
+                                onClick = { onSendMessage(null) },
+                                enabled = canSend,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (canSend) GoldPrimary
+                                        else MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                                    .testTag("chat_send_button")
+                            ) {
+                                if (isGenerating) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        color = GoldTextInk,
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
                                     Icon(
-                                        imageVector = Icons.Default.AutoAwesome,
-                                        contentDescription = "Modos de análisis jurídico",
-                                        tint = MaterialTheme.colorScheme.primary
+                                        imageVector = Icons.AutoMirrored.Filled.Send,
+                                        contentDescription = "Enviar consulta",
+                                        tint = if (canSend) GoldTextInk else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                DropdownMenu(
-                                    expanded = analyzeMenuExpanded,
-                                    onDismissRequest = { analyzeMenuExpanded = false }
-                                ) {
-                                    AnalysisOption.entries.forEach { option ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Column {
-                                                    Text(option.label, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                                    Text(
-                                                        text = option.description,
-                                                        fontSize = 11.sp,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                            },
-                                            trailingIcon = if (selectedAnalysisOption == option) {
-                                                { Icon(Icons.Default.Check, contentDescription = null) }
-                                            } else null,
-                                            onClick = {
-                                                analyzeMenuExpanded = false
-                                                onSelectAnalysisOption(option)
-                                                showBubbleHint("Modo: ${option.label}")
-                                            }
-                                        )
-                                    }
-                                }
                             }
+                        }
 
+                        // Icon-only bottom toolbar: Left Attach, Center Analyze + More (...), Right Microphone
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            // Left: Attach icon-only button
                             Box {
                                 IconButton(
                                     onClick = {
-                                        fueroSubmenuExpanded = false
-                                        moreMenuExpanded = true
-                                        showBubbleHint("Fuero, dictamen estructurado, expediente y nueva consulta")
+                                        attachMenuExpanded = true
+                                        showBubbleHint("Adjuntar imagen o documento para analizar")
                                     },
                                     modifier = Modifier
                                         .size(48.dp)
-                                        .testTag("chat_more_button")
+                                        .testTag("chat_attach_button")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.MoreHoriz,
-                                        contentDescription = "Más opciones",
+                                        imageVector = Icons.Default.AttachFile,
+                                        contentDescription = "Adjuntar archivo",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 DropdownMenu(
-                                    expanded = moreMenuExpanded,
-                                    onDismissRequest = {
-                                        moreMenuExpanded = false
-                                        fueroSubmenuExpanded = false
-                                    }
+                                    expanded = attachMenuExpanded,
+                                    onDismissRequest = { attachMenuExpanded = false }
                                 ) {
-                                    if (!fueroSubmenuExpanded) {
-                                        DropdownMenuItem(
-                                            text = { Text("Fuero: $selectedFuero") },
-                                            leadingIcon = { Icon(Icons.Default.Gavel, contentDescription = null) },
-                                            onClick = { fueroSubmenuExpanded = true }
+                                    DropdownMenuItem(
+                                        text = { Text("Desde el dispositivo") },
+                                        leadingIcon = { Icon(Icons.Default.Smartphone, contentDescription = null) },
+                                        onClick = {
+                                            attachMenuExpanded = false
+                                            deviceImagePicker.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Desde el almacenamiento") },
+                                        leadingIcon = { Icon(Icons.Default.FolderOpen, contentDescription = null) },
+                                        onClick = {
+                                            attachMenuExpanded = false
+                                            storageDocumentPicker.launch(
+                                                arrayOf("application/pdf", "text/*", "application/json")
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+
+                            // Center: Analyze (6 modes) + More options (...) — both icon-only
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box {
+                                    IconButton(
+                                        onClick = {
+                                            analyzeMenuExpanded = true
+                                            showBubbleHint("Modo Analizar (${selectedAnalysisOption.label})")
+                                        },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("chat_analyze_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.AutoAwesome,
+                                            contentDescription = "Modos de análisis jurídico",
+                                            tint = goldAccent
                                         )
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    if (isStructuredMode) "Salir de Dictamen estructurado"
-                                                    else "Dictamen estructurado"
-                                                )
-                                            },
-                                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.Article, contentDescription = null) },
-                                            onClick = {
-                                                moreMenuExpanded = false
-                                                onToggleStructuredMode()
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(linkedCase?.let { "Expediente: ${it.caseNumber}" } ?: "Vincular expediente")
-                                            },
-                                            leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) },
-                                            onClick = {
-                                                moreMenuExpanded = false
-                                                showLinkCaseDialog = true
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("Guardar consulta en expediente") },
-                                            leadingIcon = { Icon(Icons.Default.BookmarkAdd, contentDescription = null) },
-                                            onClick = {
-                                                moreMenuExpanded = false
-                                                showSaveDialog = true
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("Historial (${savedConversations.size})") },
-                                            leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
-                                            onClick = {
-                                                moreMenuExpanded = false
-                                                showHistoryDialog = true
-                                            }
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text("Nueva consulta") },
-                                            leadingIcon = { Icon(Icons.Default.AddComment, contentDescription = null) },
-                                            onClick = {
-                                                moreMenuExpanded = false
-                                                onNewConversation()
-                                                showBubbleHint("Nueva consulta iniciada")
-                                            }
-                                        )
-                                    } else {
-                                        fueroOptions.forEach { fuero ->
+                                    }
+                                    DropdownMenu(
+                                        expanded = analyzeMenuExpanded,
+                                        onDismissRequest = { analyzeMenuExpanded = false }
+                                    ) {
+                                        AnalysisOption.entries.forEach { option ->
                                             DropdownMenuItem(
-                                                text = { Text(fuero) },
-                                                trailingIcon = if (selectedFuero == fuero) {
+                                                text = {
+                                                    Column {
+                                                        Text(option.label, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                                        Text(
+                                                            text = option.description,
+                                                            fontSize = 11.sp,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                },
+                                                trailingIcon = if (selectedAnalysisOption == option) {
                                                     { Icon(Icons.Default.Check, contentDescription = null) }
                                                 } else null,
                                                 onClick = {
-                                                    fueroSubmenuExpanded = false
-                                                    moreMenuExpanded = false
-                                                    onSelectFuero(fuero)
-                                                    showBubbleHint("Fuero: $fuero")
+                                                    analyzeMenuExpanded = false
+                                                    onSelectAnalysisOption(option)
+                                                    showBubbleHint("Modo: ${option.label}")
                                                 }
                                             )
                                         }
                                     }
                                 }
-                            }
-                        }
 
-                        // Right: Black circular Microphone icon-only button
-                        IconButton(
-                            onClick = {
-                                showBubbleHint("Dictado por voz en castellano (Paraguay)")
-                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                    putExtra(
-                                        RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                                        RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                                    )
-                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-PY")
-                                    putExtra(
-                                        RecognizerIntent.EXTRA_PROMPT,
-                                        "Formula tu consulta jurídica paraguaya"
-                                    )
+                                Box {
+                                    IconButton(
+                                        onClick = {
+                                            fueroSubmenuExpanded = false
+                                            moreMenuExpanded = true
+                                            showBubbleHint("Fuero, dictamen estructurado, expediente y nueva consulta")
+                                        },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("chat_more_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.MoreHoriz,
+                                            contentDescription = "Más opciones",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = moreMenuExpanded,
+                                        onDismissRequest = {
+                                            moreMenuExpanded = false
+                                            fueroSubmenuExpanded = false
+                                        }
+                                    ) {
+                                        if (!fueroSubmenuExpanded) {
+                                            DropdownMenuItem(
+                                                text = { Text("Fuero: $selectedFuero") },
+                                                leadingIcon = { Icon(Icons.Default.Gavel, contentDescription = null) },
+                                                onClick = { fueroSubmenuExpanded = true }
+                                            )
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        if (isStructuredMode) "Salir de Dictamen estructurado"
+                                                        else "Dictamen estructurado"
+                                                    )
+                                                },
+                                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.Article, contentDescription = null) },
+                                                onClick = {
+                                                    moreMenuExpanded = false
+                                                    onToggleStructuredMode()
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(linkedCase?.let { "Expediente: ${it.caseNumber}" } ?: "Vincular expediente")
+                                                },
+                                                leadingIcon = { Icon(Icons.Default.Folder, contentDescription = null) },
+                                                onClick = {
+                                                    moreMenuExpanded = false
+                                                    showLinkCaseDialog = true
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Guardar consulta en expediente") },
+                                                leadingIcon = { Icon(Icons.Default.BookmarkAdd, contentDescription = null) },
+                                                onClick = {
+                                                    moreMenuExpanded = false
+                                                    showSaveDialog = true
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Historial (${savedConversations.size})") },
+                                                leadingIcon = { Icon(Icons.Default.History, contentDescription = null) },
+                                                onClick = {
+                                                    moreMenuExpanded = false
+                                                    showHistoryDialog = true
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Nueva consulta") },
+                                                leadingIcon = { Icon(Icons.Default.AddComment, contentDescription = null) },
+                                                onClick = {
+                                                    moreMenuExpanded = false
+                                                    onNewConversation()
+                                                    showBubbleHint("Nueva consulta iniciada")
+                                                }
+                                            )
+                                        } else {
+                                            fueroOptions.forEach { fuero ->
+                                                DropdownMenuItem(
+                                                    text = { Text(fuero) },
+                                                    trailingIcon = if (selectedFuero == fuero) {
+                                                        { Icon(Icons.Default.Check, contentDescription = null) }
+                                                    } else null,
+                                                    onClick = {
+                                                        fueroSubmenuExpanded = false
+                                                        moreMenuExpanded = false
+                                                        onSelectFuero(fuero)
+                                                        showBubbleHint("Fuero: $fuero")
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
-                                try {
-                                    speechLauncher.launch(intent)
-                                } catch (_: ActivityNotFoundException) {
-                                    showBubbleHint("Dictado por voz no disponible en este dispositivo")
-                                }
-                            },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF111318))
-                                .testTag("chat_mic_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Mic,
-                                contentDescription = "Dictado por voz",
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
+                            }
+
+                            // Right: Navy circular Microphone icon-only button
+                            IconButton(
+                                onClick = {
+                                    showBubbleHint("Dictado por voz en castellano (Paraguay)")
+                                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                        putExtra(
+                                            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                                        )
+                                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-PY")
+                                        putExtra(
+                                            RecognizerIntent.EXTRA_PROMPT,
+                                            "Formula tu consulta jurídica paraguaya"
+                                        )
+                                    }
+                                    try {
+                                        speechLauncher.launch(intent)
+                                    } catch (_: ActivityNotFoundException) {
+                                        showBubbleHint("Dictado por voz no disponible en este dispositivo")
+                                    }
+                                },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isDark) Navy950 else Navy900)
+                                    .testTag("chat_mic_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Mic,
+                                    contentDescription = "Dictado por voz",
+                                    tint = GoldSoft,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                         }
                     }
                 }

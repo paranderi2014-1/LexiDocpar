@@ -6,10 +6,15 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -22,14 +27,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.security.NotificationHelper
 import com.example.data.security.configureAppCheck
 import com.example.ui.components.LexiaBottomNavigationBar
+import com.example.ui.components.LexiaNavigationRail
 import com.example.ui.components.LexiaTopBar
 import com.example.ui.components.SecurityDialog
 import com.example.ui.screens.AnalyticsScreen
@@ -40,6 +48,7 @@ import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.LawSearchScreen
 import com.example.ui.screens.signOutWithCredentialManager
 import com.example.ui.theme.LexiaPyTheme
+import com.example.ui.theme.ThemePreferences
 import com.example.ui.viewmodel.LexiaViewModel
 import com.example.ui.viewmodel.ScreenDestination
 import com.google.firebase.Firebase
@@ -54,6 +63,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+            val savedDarkTheme = remember(currentUser) {
+                ThemePreferences.isDarkTheme(applicationContext)
+            }
 
             DisposableEffect(Unit) {
                 val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -64,7 +76,7 @@ class MainActivity : ComponentActivity() {
             }
 
             if (currentUser == null) {
-                LexiaPyTheme(darkTheme = false) {
+                LexiaPyTheme(darkTheme = savedDarkTheme) {
                     AuthScreen(
                         onAuthSuccess = {
                             currentUser = Firebase.auth.currentUser
@@ -134,222 +146,253 @@ fun LexiaMainApp(
         viewModel.navigateTo(ScreenDestination.CHAT)
     }
 
-    Scaffold(
-        topBar = {
-            LexiaTopBar(
-                currentScreen = currentScreen,
-                userProfile = userProfile,
-                isDarkTheme = isDarkTheme,
-                isVaultUnlocked = isVaultUnlocked,
-                onToggleProfile = { viewModel.toggleUserProfile() },
-                onToggleDarkTheme = { viewModel.toggleDarkTheme() },
-                onOpenSecurity = { viewModel.openSecurityDialog() }
-            )
-        },
-        bottomBar = {
-            LexiaBottomNavigationBar(
-                currentScreen = currentScreen,
-                onNavigate = { viewModel.navigateTo(it) },
-                modifier = Modifier.navigationBarsPadding()
-            )
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        modifier = Modifier.fillMaxSize()
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            when (currentScreen) {
-                ScreenDestination.CHAT -> {
-                    val messages by viewModel.chatMessages.collectAsStateWithLifecycle()
-                    val isGenerating by viewModel.isChatGenerating.collectAsStateWithLifecycle()
-                    val inputText by viewModel.chatInputText.collectAsStateWithLifecycle()
-                    val linkedCaseId by viewModel.linkedChatCaseId.collectAsStateWithLifecycle()
-                    val savedConversations by viewModel.savedConversations.collectAsStateWithLifecycle()
-                    val selectedAnalysisOption by viewModel.selectedAnalysisOption.collectAsStateWithLifecycle()
-                    val selectedFuero by viewModel.selectedFuero.collectAsStateWithLifecycle()
-                    val isTemporaryChat by viewModel.isTemporaryChat.collectAsStateWithLifecycle()
-                    val isStructuredMode by viewModel.isStructuredMode.collectAsStateWithLifecycle()
-                    val pendingAttachment by viewModel.pendingAttachment.collectAsStateWithLifecycle()
-                    val ttsState by viewModel.ttsState.collectAsStateWithLifecycle()
-                    val citationVerificationState by viewModel.citationVerificationState.collectAsStateWithLifecycle()
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        val useNavigationRail = maxWidth >= 840.dp
 
-                    ChatScreen(
-                        messages = messages,
-                        isGenerating = isGenerating,
-                        inputText = inputText,
-                        userProfile = userProfile,
-                        cases = cases,
-                        linkedCaseId = linkedCaseId,
-                        savedConversations = savedConversations,
-                        selectedAnalysisOption = selectedAnalysisOption,
-                        selectedFuero = selectedFuero,
-                        isTemporaryChat = isTemporaryChat,
-                        isStructuredMode = isStructuredMode,
-                        pendingAttachment = pendingAttachment,
-                        ttsState = ttsState,
-                        citationVerificationState = citationVerificationState,
-                        observeMessages = { convId -> viewModel.observeConversationMessages(convId) },
-                        onSelectLinkedCase = { viewModel.selectLinkedChatCase(it) },
-                        onSaveConsultation = { caseId, title -> viewModel.saveConversationToCase(caseId, title) },
-                        onInputChanged = { viewModel.onChatInputChanged(it) },
-                        onSendMessage = { viewModel.sendChatMessage(it) },
-                        onSelectAnalysisOption = { viewModel.selectAnalysisOption(it) },
-                        onSelectFuero = { viewModel.selectFuero(it) },
-                        onToggleTemporaryChat = { viewModel.toggleTemporaryChat() },
-                        onToggleStructuredMode = { viewModel.toggleStructuredMode() },
-                        onNewConversation = { viewModel.startNewConversation() },
-                        onAttachDeviceImage = { uri -> viewModel.attachDeviceImage(context, uri) },
-                        onAttachStorageDocument = { uri -> viewModel.attachStorageDocument(context, uri) },
-                        onClearAttachment = { viewModel.clearPendingAttachment() },
-                        onToggleTts = { msgId, text -> viewModel.toggleSpeechForMessage(msgId, text) },
-                        onVerifyCitations = { msg -> viewModel.verifyMessageCitations(msg) },
-                        onDismissCitationVerification = { viewModel.dismissCitationVerification() },
-                        onReportCitationIssue = { item, reason -> viewModel.reportCitationIssue(item, reason) },
-                        onSaveMessageAsDraft = { msg -> viewModel.saveMessageAsDraft(msg) },
-                        onCreateDeadlineFromChat = { title, days, isFatal ->
-                            viewModel.createDeadlineFromChat(context, title, days, isFatal)
+        Scaffold(
+            topBar = {
+                LexiaTopBar(
+                    currentScreen = currentScreen,
+                    userProfile = userProfile,
+                    isDarkTheme = isDarkTheme,
+                    isVaultUnlocked = isVaultUnlocked,
+                    onToggleProfile = { viewModel.toggleUserProfile() },
+                    onToggleDarkTheme = { viewModel.toggleDarkTheme() },
+                    onOpenSecurity = { viewModel.openSecurityDialog() }
+                )
+            },
+            bottomBar = {
+                if (!useNavigationRail) {
+                    LexiaBottomNavigationBar(
+                        currentScreen = currentScreen,
+                        onNavigate = { viewModel.navigateTo(it) },
+                        modifier = Modifier.navigationBarsPadding()
+                    )
+                }
+            },
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            containerColor = MaterialTheme.colorScheme.background,
+            modifier = Modifier.fillMaxSize()
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (useNavigationRail) {
+                    LexiaNavigationRail(
+                        currentScreen = currentScreen,
+                        onNavigate = { viewModel.navigateTo(it) }
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 1120.dp)
+                    ) {
+                        when (currentScreen) {
+                            ScreenDestination.CHAT -> {
+                                val messages by viewModel.chatMessages.collectAsStateWithLifecycle()
+                                val isGenerating by viewModel.isChatGenerating.collectAsStateWithLifecycle()
+                                val inputText by viewModel.chatInputText.collectAsStateWithLifecycle()
+                                val linkedCaseId by viewModel.linkedChatCaseId.collectAsStateWithLifecycle()
+                                val savedConversations by viewModel.savedConversations.collectAsStateWithLifecycle()
+                                val selectedAnalysisOption by viewModel.selectedAnalysisOption.collectAsStateWithLifecycle()
+                                val selectedFuero by viewModel.selectedFuero.collectAsStateWithLifecycle()
+                                val isTemporaryChat by viewModel.isTemporaryChat.collectAsStateWithLifecycle()
+                                val isStructuredMode by viewModel.isStructuredMode.collectAsStateWithLifecycle()
+                                val pendingAttachment by viewModel.pendingAttachment.collectAsStateWithLifecycle()
+                                val ttsState by viewModel.ttsState.collectAsStateWithLifecycle()
+                                val citationVerificationState by viewModel.citationVerificationState.collectAsStateWithLifecycle()
+
+                                ChatScreen(
+                                    messages = messages,
+                                    isGenerating = isGenerating,
+                                    inputText = inputText,
+                                    userProfile = userProfile,
+                                    cases = cases,
+                                    linkedCaseId = linkedCaseId,
+                                    savedConversations = savedConversations,
+                                    selectedAnalysisOption = selectedAnalysisOption,
+                                    selectedFuero = selectedFuero,
+                                    isTemporaryChat = isTemporaryChat,
+                                    isStructuredMode = isStructuredMode,
+                                    pendingAttachment = pendingAttachment,
+                                    ttsState = ttsState,
+                                    citationVerificationState = citationVerificationState,
+                                    observeMessages = { convId -> viewModel.observeConversationMessages(convId) },
+                                    onSelectLinkedCase = { viewModel.selectLinkedChatCase(it) },
+                                    onSaveConsultation = { caseId, title -> viewModel.saveConversationToCase(caseId, title) },
+                                    onInputChanged = { viewModel.onChatInputChanged(it) },
+                                    onSendMessage = { viewModel.sendChatMessage(it) },
+                                    onSelectAnalysisOption = { viewModel.selectAnalysisOption(it) },
+                                    onSelectFuero = { viewModel.selectFuero(it) },
+                                    onToggleTemporaryChat = { viewModel.toggleTemporaryChat() },
+                                    onToggleStructuredMode = { viewModel.toggleStructuredMode() },
+                                    onNewConversation = { viewModel.startNewConversation() },
+                                    onAttachDeviceImage = { uri -> viewModel.attachDeviceImage(context, uri) },
+                                    onAttachStorageDocument = { uri -> viewModel.attachStorageDocument(context, uri) },
+                                    onClearAttachment = { viewModel.clearPendingAttachment() },
+                                    onToggleTts = { msgId, text -> viewModel.toggleSpeechForMessage(msgId, text) },
+                                    onVerifyCitations = { msg -> viewModel.verifyMessageCitations(msg) },
+                                    onDismissCitationVerification = { viewModel.dismissCitationVerification() },
+                                    onReportCitationIssue = { item, reason -> viewModel.reportCitationIssue(item, reason) },
+                                    onSaveMessageAsDraft = { msg -> viewModel.saveMessageAsDraft(msg) },
+                                    onCreateDeadlineFromChat = { title, days, isFatal ->
+                                        viewModel.createDeadlineFromChat(context, title, days, isFatal)
+                                    }
+                                )
+                            }
+
+                            ScreenDestination.LAWS -> {
+                                val laws by viewModel.lawSearchResults.collectAsStateWithLifecycle()
+                                val searchQuery by viewModel.lawSearchQuery.collectAsStateWithLifecycle()
+                                val selectedField by viewModel.selectedLawField.collectAsStateWithLifecycle()
+                                val selectedArticle by viewModel.selectedLawArticle.collectAsStateWithLifecycle()
+
+                                LawSearchScreen(
+                                    laws = laws,
+                                    searchQuery = searchQuery,
+                                    selectedField = selectedField,
+                                    selectedArticle = selectedArticle,
+                                    onSearchQueryChanged = { viewModel.onLawSearchQueryChanged(it) },
+                                    onFieldSelected = { viewModel.onLawFieldSelected(it) },
+                                    onSelectArticle = { viewModel.selectLawArticle(it) },
+                                    onAskAiAboutArticle = { prompt ->
+                                        viewModel.navigateTo(ScreenDestination.CHAT)
+                                        viewModel.sendChatMessage(prompt)
+                                    }
+                                )
+                            }
+
+                            ScreenDestination.CASES -> {
+                                val searchQuery by viewModel.caseSearchQuery.collectAsStateWithLifecycle()
+                                val statusFilter by viewModel.caseStatusFilter.collectAsStateWithLifecycle()
+                                val selectedCase by viewModel.selectedCaseDetail.collectAsStateWithLifecycle()
+                                val showNewCaseDialog by viewModel.showNewCaseDialog.collectAsStateWithLifecycle()
+                                val caseDocuments by viewModel.selectedCaseDocuments.collectAsStateWithLifecycle()
+                                val caseConversations by viewModel.selectedCaseConversations.collectAsStateWithLifecycle()
+                                val templates by viewModel.templates.collectAsStateWithLifecycle()
+                                val selectedFindings by viewModel.selectedAnalysisFindings.collectAsStateWithLifecycle()
+                                val isAnalyzingContract by viewModel.isAnalyzingContract.collectAsStateWithLifecycle()
+                                val isGeneratingDocument by viewModel.isGeneratingDocument.collectAsStateWithLifecycle()
+
+                                CasesScreen(
+                                    cases = cases,
+                                    clients = clients,
+                                    caseDocuments = caseDocuments,
+                                    caseConversations = caseConversations,
+                                    templates = templates,
+                                    contractAnalyses = contractAnalyses,
+                                    selectedFindings = selectedFindings,
+                                    isAnalyzingContract = isAnalyzingContract,
+                                    isGeneratingDocument = isGeneratingDocument,
+                                    searchQuery = searchQuery,
+                                    statusFilter = statusFilter,
+                                    selectedCase = selectedCase,
+                                    showNewCaseDialog = showNewCaseDialog,
+                                    onSearchChanged = { viewModel.onCaseSearchQueryChanged(it) },
+                                    onStatusFilterSelected = { viewModel.onCaseStatusFilterSelected(it) },
+                                    onSelectCase = { viewModel.selectCaseDetail(it) },
+                                    onOpenNewCaseDialog = { viewModel.openNewCaseDialog() },
+                                    onCloseNewCaseDialog = { viewModel.closeNewCaseDialog() },
+                                    onCreateCase = { caseNumber, title, court, secretary, judge, clientId, clientName, counterparty, field, status, notes ->
+                                        viewModel.createNewCase(
+                                            caseNumber = caseNumber,
+                                            title = title,
+                                            court = court,
+                                            secretary = secretary,
+                                            judge = judge,
+                                            clientId = clientId,
+                                            clientName = clientName,
+                                            counterparty = counterparty,
+                                            field = field,
+                                            status = status,
+                                            notes = notes
+                                        )
+                                    },
+                                    onCloseCase = { viewModel.closeCase(it) },
+                                    onDeleteCase = { viewModel.deleteCase(it) },
+                                    onSaveClient = { id, nombre, apellido, doc, tel, mail, dir, tipo, hon, crm ->
+                                        viewModel.saveClient(id, nombre, apellido, doc, tel, mail, dir, tipo, hon, crm)
+                                    },
+                                    onDeleteClient = { viewModel.deleteClient(it) },
+                                    onAttachDocument = { caseId, uri -> viewModel.attachDocumentToCase(context, caseId, uri) },
+                                    onGenerateDocument = { caseItem, tpl, vars, name, useAi ->
+                                        viewModel.generateDocumentFromTemplate(caseItem, tpl, vars, name, useAi)
+                                    },
+                                    onSaveDocumentVersion = { doc, content -> viewModel.createNewDocumentVersion(doc, content) },
+                                    onRestoreDocumentVersion = { doc, maxVer -> viewModel.restoreDocumentVersion(doc, maxVer) },
+                                    onApproveDocument = { viewModel.approveDocument(it) },
+                                    onDeleteDocument = { viewModel.deleteDocument(it) },
+                                    onExportDocPdf = { viewModel.exportDocumentPdf(context, it) },
+                                    onExportDocx = { viewModel.exportDocumentDocx(context, it) },
+                                    onSelectAnalysis = { viewModel.selectAnalysis(it) },
+                                    onAnalyzeContractText = { docId, docName, text ->
+                                        viewModel.analyzeContractText(docId, docName, text)
+                                    },
+                                    onMarkContractReviewed = { viewModel.markContractReviewed(it) }
+                                )
+                            }
+
+                            ScreenDestination.CALENDAR -> {
+                                val showNewDeadlineDialog by viewModel.showNewDeadlineDialog.collectAsStateWithLifecycle()
+
+                                CalendarScreen(
+                                    deadlines = deadlines,
+                                    cases = cases,
+                                    alerts = alerts,
+                                    showNewDeadlineDialog = showNewDeadlineDialog,
+                                    onOpenNewDeadlineDialog = { viewModel.openNewDeadlineDialog() },
+                                    onCloseNewDeadlineDialog = { viewModel.closeNewDeadlineDialog() },
+                                    onCreateDeadline = { caseId, caseTitle, title, description, eventType, businessDays, isFatal, reminderDays, reminderHour ->
+                                        viewModel.createNewDeadline(
+                                            context = context,
+                                            caseId = caseId,
+                                            caseTitle = caseTitle,
+                                            title = title,
+                                            description = description,
+                                            eventType = eventType,
+                                            businessDays = businessDays,
+                                            isFatal = isFatal,
+                                            reminderDaysBefore = reminderDays,
+                                            reminderHour = reminderHour
+                                        )
+                                    },
+                                    onDispatchPendingAlerts = { viewModel.dispatchPendingAlerts(context) },
+                                    onToggleDeadline = { viewModel.toggleDeadline(it) },
+                                    onDeleteDeadline = { viewModel.deleteDeadline(it) }
+                                )
+                            }
+
+                            ScreenDestination.ANALYTICS -> {
+                                val auditLogs by viewModel.securityAuditLog.collectAsStateWithLifecycle()
+
+                                AnalyticsScreen(
+                                    cases = cases,
+                                    clients = clients,
+                                    documents = allDocuments,
+                                    deadlines = deadlines,
+                                    alerts = alerts,
+                                    contractAnalyses = contractAnalyses,
+                                    auditLogs = auditLogs,
+                                    onExportExcel = { ctx -> viewModel.exportExcel(ctx) },
+                                    onExportPdf = { ctx -> viewModel.exportPrintablePdf(ctx) }
+                                )
+                            }
                         }
-                    )
-                }
-
-                ScreenDestination.LAWS -> {
-                    val laws by viewModel.lawSearchResults.collectAsStateWithLifecycle()
-                    val searchQuery by viewModel.lawSearchQuery.collectAsStateWithLifecycle()
-                    val selectedField by viewModel.selectedLawField.collectAsStateWithLifecycle()
-                    val selectedArticle by viewModel.selectedLawArticle.collectAsStateWithLifecycle()
-
-                    LawSearchScreen(
-                        laws = laws,
-                        searchQuery = searchQuery,
-                        selectedField = selectedField,
-                        selectedArticle = selectedArticle,
-                        onSearchQueryChanged = { viewModel.onLawSearchQueryChanged(it) },
-                        onFieldSelected = { viewModel.onLawFieldSelected(it) },
-                        onSelectArticle = { viewModel.selectLawArticle(it) },
-                        onAskAiAboutArticle = { prompt ->
-                            viewModel.navigateTo(ScreenDestination.CHAT)
-                            viewModel.sendChatMessage(prompt)
-                        }
-                    )
-                }
-
-                ScreenDestination.CASES -> {
-                    val searchQuery by viewModel.caseSearchQuery.collectAsStateWithLifecycle()
-                    val statusFilter by viewModel.caseStatusFilter.collectAsStateWithLifecycle()
-                    val selectedCase by viewModel.selectedCaseDetail.collectAsStateWithLifecycle()
-                    val showNewCaseDialog by viewModel.showNewCaseDialog.collectAsStateWithLifecycle()
-                    val caseDocuments by viewModel.selectedCaseDocuments.collectAsStateWithLifecycle()
-                    val caseConversations by viewModel.selectedCaseConversations.collectAsStateWithLifecycle()
-                    val templates by viewModel.templates.collectAsStateWithLifecycle()
-                    val selectedFindings by viewModel.selectedAnalysisFindings.collectAsStateWithLifecycle()
-                    val isAnalyzingContract by viewModel.isAnalyzingContract.collectAsStateWithLifecycle()
-                    val isGeneratingDocument by viewModel.isGeneratingDocument.collectAsStateWithLifecycle()
-
-                    CasesScreen(
-                        cases = cases,
-                        clients = clients,
-                        caseDocuments = caseDocuments,
-                        caseConversations = caseConversations,
-                        templates = templates,
-                        contractAnalyses = contractAnalyses,
-                        selectedFindings = selectedFindings,
-                        isAnalyzingContract = isAnalyzingContract,
-                        isGeneratingDocument = isGeneratingDocument,
-                        searchQuery = searchQuery,
-                        statusFilter = statusFilter,
-                        selectedCase = selectedCase,
-                        showNewCaseDialog = showNewCaseDialog,
-                        onSearchChanged = { viewModel.onCaseSearchQueryChanged(it) },
-                        onStatusFilterSelected = { viewModel.onCaseStatusFilterSelected(it) },
-                        onSelectCase = { viewModel.selectCaseDetail(it) },
-                        onOpenNewCaseDialog = { viewModel.openNewCaseDialog() },
-                        onCloseNewCaseDialog = { viewModel.closeNewCaseDialog() },
-                        onCreateCase = { caseNumber, title, court, secretary, judge, clientId, clientName, counterparty, field, status, notes ->
-                            viewModel.createNewCase(
-                                caseNumber = caseNumber,
-                                title = title,
-                                court = court,
-                                secretary = secretary,
-                                judge = judge,
-                                clientId = clientId,
-                                clientName = clientName,
-                                counterparty = counterparty,
-                                field = field,
-                                status = status,
-                                notes = notes
-                            )
-                        },
-                        onCloseCase = { viewModel.closeCase(it) },
-                        onDeleteCase = { viewModel.deleteCase(it) },
-                        onSaveClient = { id, nombre, apellido, doc, tel, mail, dir, tipo, hon, crm ->
-                            viewModel.saveClient(id, nombre, apellido, doc, tel, mail, dir, tipo, hon, crm)
-                        },
-                        onDeleteClient = { viewModel.deleteClient(it) },
-                        onAttachDocument = { caseId, uri -> viewModel.attachDocumentToCase(context, caseId, uri) },
-                        onGenerateDocument = { caseItem, tpl, vars, name, useAi ->
-                            viewModel.generateDocumentFromTemplate(caseItem, tpl, vars, name, useAi)
-                        },
-                        onSaveDocumentVersion = { doc, content -> viewModel.createNewDocumentVersion(doc, content) },
-                        onRestoreDocumentVersion = { doc, maxVer -> viewModel.restoreDocumentVersion(doc, maxVer) },
-                        onApproveDocument = { viewModel.approveDocument(it) },
-                        onDeleteDocument = { viewModel.deleteDocument(it) },
-                        onExportDocPdf = { viewModel.exportDocumentPdf(context, it) },
-                        onExportDocx = { viewModel.exportDocumentDocx(context, it) },
-                        onSelectAnalysis = { viewModel.selectAnalysis(it) },
-                        onAnalyzeContractText = { docId, docName, text ->
-                            viewModel.analyzeContractText(docId, docName, text)
-                        },
-                        onMarkContractReviewed = { viewModel.markContractReviewed(it) }
-                    )
-                }
-
-                ScreenDestination.CALENDAR -> {
-                    val showNewDeadlineDialog by viewModel.showNewDeadlineDialog.collectAsStateWithLifecycle()
-
-                    CalendarScreen(
-                        deadlines = deadlines,
-                        cases = cases,
-                        alerts = alerts,
-                        showNewDeadlineDialog = showNewDeadlineDialog,
-                        onOpenNewDeadlineDialog = { viewModel.openNewDeadlineDialog() },
-                        onCloseNewDeadlineDialog = { viewModel.closeNewDeadlineDialog() },
-                        onCreateDeadline = { caseId, caseTitle, title, description, eventType, businessDays, isFatal, reminderDays, reminderHour ->
-                            viewModel.createNewDeadline(
-                                context = context,
-                                caseId = caseId,
-                                caseTitle = caseTitle,
-                                title = title,
-                                description = description,
-                                eventType = eventType,
-                                businessDays = businessDays,
-                                isFatal = isFatal,
-                                reminderDaysBefore = reminderDays,
-                                reminderHour = reminderHour
-                            )
-                        },
-                        onDispatchPendingAlerts = { viewModel.dispatchPendingAlerts(context) },
-                        onToggleDeadline = { viewModel.toggleDeadline(it) },
-                        onDeleteDeadline = { viewModel.deleteDeadline(it) }
-                    )
-                }
-
-                ScreenDestination.ANALYTICS -> {
-                    val auditLogs by viewModel.securityAuditLog.collectAsStateWithLifecycle()
-
-                    AnalyticsScreen(
-                        cases = cases,
-                        clients = clients,
-                        documents = allDocuments,
-                        deadlines = deadlines,
-                        alerts = alerts,
-                        contractAnalyses = contractAnalyses,
-                        auditLogs = auditLogs,
-                        onExportExcel = { ctx -> viewModel.exportExcel(ctx) },
-                        onExportPdf = { ctx -> viewModel.exportPrintablePdf(ctx) }
-                    )
+                    }
                 }
             }
         }

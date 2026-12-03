@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,9 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.PictureAsPdf
@@ -55,6 +53,33 @@ import com.example.data.local.DocumentEntity
 import com.example.data.model.CaseStatus
 import com.example.data.model.DocumentReviewStatus
 import com.example.data.model.LegalField
+import com.example.ui.components.InstitutionalPhotoBanner
+import com.example.ui.components.LexiaCardBorder
+import com.example.ui.components.LexiaPhotoSlot
+import com.example.ui.theme.CormorantGaramondFamily
+import com.example.ui.theme.GoldMutedInk
+import com.example.ui.theme.GoldPrimary
+import com.example.ui.theme.GoldSoft
+import com.example.ui.theme.GoldTextInk
+import com.example.ui.theme.LocalLexiaIsDark
+import com.example.ui.theme.StatusAppeal
+import com.example.ui.theme.StatusPending
+import com.example.ui.theme.StatusPendingBright
+import com.example.ui.theme.StatusResolved
+import com.example.ui.theme.StatusResolvedBright
+import com.example.ui.theme.StatusUrgent
+import com.example.ui.theme.StatusUrgentBright
+import com.example.ui.theme.StatusWebOfficial
+
+@Composable
+private fun analyticsCaseStatusColor(status: CaseStatus, isDark: Boolean): Color = when (status) {
+    CaseStatus.ABIERTO -> StatusWebOfficial
+    CaseStatus.EN_TRAMITE -> if (isDark) StatusPendingBright else StatusPending
+    CaseStatus.AUTOS_PARA_SENTENCIA -> if (isDark) GoldSoft else GoldMutedInk
+    CaseStatus.APELACION -> StatusAppeal
+    CaseStatus.PLAZO_URGENTE -> if (isDark) StatusUrgentBright else StatusUrgent
+    CaseStatus.CONCLUIDO -> if (isDark) StatusResolvedBright else StatusResolved
+}
 
 @Composable
 fun AnalyticsScreen(
@@ -70,6 +95,12 @@ fun AnalyticsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val isDark = LocalLexiaIsDark.current
+    val goldAccent = if (isDark) GoldSoft else GoldMutedInk
+    val resolvedColor = if (isDark) StatusResolvedBright else StatusResolved
+    val pendingColor = if (isDark) StatusPendingBright else StatusPending
+    val urgentColor = if (isDark) StatusUrgentBright else StatusUrgent
+
     val totalCases = cases.size
     val pendingDeadlines = deadlines.filter { !it.isCompleted }
     val fatalDeadlines = pendingDeadlines.filter { it.isFatal && it.businessDaysRemaining <= 3 }
@@ -89,33 +120,18 @@ fun AnalyticsScreen(
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Default.Analytics,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Column {
-                Text(
-                    text = "Analítica y BI Jurídico",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "KPIs reales de causas, CRM, documentos, contratos y auditoría",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
+        // Institutional Photographic Banner
+        InstitutionalPhotoBanner(
+            slot = LexiaPhotoSlot.ANALYTICS_JUSTICE,
+            eyebrow = "Indicadores del estudio",
+            title = "Analítica y BI Jurídico",
+            subtitle = "Causas, CRM, contratos e integridad SHA-256",
+            minHeight = 112.dp
+        )
 
-        // Summary Metric Grid
+        // Summary Metric Grid (pure corporate stat cards, no photo clutter)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -125,7 +141,7 @@ fun AnalyticsScreen(
                 value = "$totalCases",
                 subtitle = "${clients.size} clientes CRM",
                 icon = Icons.Default.Folder,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = goldAccent,
                 modifier = Modifier.weight(1f)
             )
             MetricCard(
@@ -133,7 +149,7 @@ fun AnalyticsScreen(
                 value = "${fatalDeadlines.size}",
                 subtitle = "${alerts.size} alertas enviadas",
                 icon = Icons.Default.Warning,
-                tint = if (fatalDeadlines.isNotEmpty()) Color(0xFFEF4444) else Color(0xFF10B981),
+                tint = if (fatalDeadlines.isNotEmpty()) urgentColor else resolvedColor,
                 modifier = Modifier.weight(1f)
             )
             MetricCard(
@@ -141,23 +157,25 @@ fun AnalyticsScreen(
                 value = "$complianceRate%",
                 subtitle = "Términos atendidos",
                 icon = Icons.Default.Gavel,
-                tint = Color(0xFF10B981),
+                tint = resolvedColor,
                 modifier = Modifier.weight(1f)
             )
         }
 
-        // BI Operativo y CRM (Etapa C)
+        // BI Operativo y CRM
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = LexiaCardBorder(),
             shape = RoundedCornerShape(14.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Indicadores BI Operativos y Compliance",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
+                    fontFamily = CormorantGaramondFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 18.sp
                 )
                 BiRow("Honorarios / Cotizaciones CRM:", "Gs. $totalHonorariosGs")
                 BiRow("Documentos Revisados / Aprobados:", "$approvedDocs (${draftDocs} borradores IA pendientes)")
@@ -168,18 +186,18 @@ fun AnalyticsScreen(
 
         // Export Actions Section (PDF & Excel)
         Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
-            ),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = LexiaCardBorder(),
             shape = RoundedCornerShape(14.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
                     text = "Generación y Exportación de Informes",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
+                    fontFamily = CormorantGaramondFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 18.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
@@ -196,7 +214,8 @@ fun AnalyticsScreen(
                     Button(
                         onClick = { onExportExcel(context) },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary
+                            containerColor = GoldPrimary,
+                            contentColor = GoldTextInk
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -208,11 +227,13 @@ fun AnalyticsScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Excel (CSV)", fontSize = 12.sp)
+                        Text("Excel (CSV)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
 
                     OutlinedButton(
                         onClick = { onExportPdf(context) },
+                        border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.5f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = goldAccent),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("export_pdf_button")
@@ -223,7 +244,7 @@ fun AnalyticsScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Informe PDF", fontSize = 12.sp)
+                        Text("Informe PDF", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -231,18 +252,18 @@ fun AnalyticsScreen(
 
         // Distribution by Legal Field (Fuero)
         Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
-            ),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = LexiaCardBorder(),
             shape = RoundedCornerShape(14.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
                     text = "Distribución de Causas por Fuero",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
+                    fontFamily = CormorantGaramondFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 18.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(10.dp))
@@ -266,7 +287,7 @@ fun AnalyticsScreen(
                                 .fillMaxWidth()
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(3.dp)),
-                            color = MaterialTheme.colorScheme.primary,
+                            color = GoldPrimary,
                             trackColor = MaterialTheme.colorScheme.surfaceVariant
                         )
                     }
@@ -276,24 +297,25 @@ fun AnalyticsScreen(
 
         // Distribution by Status
         Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
-            ),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = LexiaCardBorder(),
             shape = RoundedCornerShape(14.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
                     text = "Estado Procesal de Expedientes",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
+                    fontFamily = CormorantGaramondFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 18.sp,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
                 CaseStatus.entries.forEach { status ->
                     val count = cases.count { it.status == status.name }
+                    val stColor = analyticsCaseStatusColor(status, isDark)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -305,9 +327,9 @@ fun AnalyticsScreen(
                                 modifier = Modifier
                                     .size(8.dp)
                                     .clip(RoundedCornerShape(2.dp))
-                                    .background(Color(status.colorHex))
+                                    .background(stColor)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(text = status.label, fontSize = 12.sp)
                         }
                         Text(text = "$count", fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -316,35 +338,36 @@ fun AnalyticsScreen(
             }
         }
 
-        // Estado real de integraciones (Regla p.12 Documento Maestro)
+        // Estado real de integraciones
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = LexiaCardBorder(),
             shape = RoundedCornerShape(14.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = "Estado Real de Servicios e Integraciones",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
+                    fontFamily = CormorantGaramondFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 18.sp
                 )
-                IntegrationStatusRow("Motor IA Gemini + RAG Jurídico", "Activo", Color(0xFF10B981))
-                IntegrationStatusRow("Persistencia Local + Cloud Firestore", "Activo", Color(0xFF10B981))
-                IntegrationStatusRow("Exportación PDF / DOCX / CSV", "Activo", Color(0xFF10B981))
-                IntegrationStatusRow("Portal Judicial CSJ (Expediente Electrónico)", "Requiere credencial CSJ", Color(0xFFF59E0B))
-                IntegrationStatusRow("WhatsApp Business API", "Requiere API Meta", Color(0xFFF59E0B))
-                IntegrationStatusRow("Firma Electrónica Cualificada (Ley 4017/10)", "Requiere PSC habilitado", Color(0xFFF59E0B))
+                IntegrationStatusRow("Motor IA Gemini + RAG Jurídico", "Activo", resolvedColor)
+                IntegrationStatusRow("Persistencia Local + Cloud Firestore", "Activo", resolvedColor)
+                IntegrationStatusRow("Exportación PDF / DOCX / CSV", "Activo", resolvedColor)
+                IntegrationStatusRow("Portal Judicial CSJ (Expediente Electrónico)", "Requiere credencial CSJ", pendingColor)
+                IntegrationStatusRow("WhatsApp Business API", "Requiere API Meta", pendingColor)
+                IntegrationStatusRow("Firma Electrónica Cualificada (Ley 4017/10)", "Requiere PSC habilitado", pendingColor)
             }
         }
 
         // Real-Time Cybersecurity Audit Log
         Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
-            ),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = LexiaCardBorder(),
             shape = RoundedCornerShape(14.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -352,14 +375,15 @@ fun AnalyticsScreen(
                     Icon(
                         imageVector = Icons.Default.Security,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = goldAccent,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "Registro de Auditoría Persistente",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
+                        fontFamily = CormorantGaramondFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
@@ -426,30 +450,39 @@ fun MetricCard(
     modifier: Modifier = Modifier
 ) {
     Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        shape = RoundedCornerShape(12.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = LexiaCardBorder(),
+        shape = RoundedCornerShape(14.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier = modifier
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.height(6.dp))
+        Column(modifier = Modifier.padding(12.dp)) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = tint.copy(alpha = 0.14f)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier
+                        .padding(6.dp)
+                        .size(16.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = value,
+                fontFamily = CormorantGaramondFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
+                fontSize = 24.sp,
+                lineHeight = 24.sp,
                 color = MaterialTheme.colorScheme.onSurface
             )
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = title,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )

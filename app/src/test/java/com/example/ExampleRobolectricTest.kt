@@ -58,7 +58,7 @@ class ExampleRobolectricTest {
         val appName = context.getString(R.string.app_name)
         val dbId = context.getString(R.string.firestore_database_id)
         assertEquals("LexiaPy", appName)
-        assertTrue(dbId.contains("ai-studio-android-lexiapy"))
+        assertTrue(dbId.contains("ai-studio-android-lexiapar"))
     }
 
     @Test

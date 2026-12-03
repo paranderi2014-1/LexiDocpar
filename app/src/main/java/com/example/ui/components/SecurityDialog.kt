@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,13 +41,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.PlatformRole
 import com.example.data.security.SecurityManager
+import com.example.ui.theme.CormorantGaramondFamily
+import com.example.ui.theme.LocalLexiaIsDark
+import com.example.ui.theme.StatusResolved
+import com.example.ui.theme.StatusResolvedBright
+import com.example.ui.theme.StatusUrgent
+import com.example.ui.theme.StatusUrgentBright
 
 @Composable
 fun SecurityDialog(
@@ -60,6 +66,10 @@ fun SecurityDialog(
     onLockVault: () -> Unit,
     onSignOut: () -> Unit
 ) {
+    val isDark = LocalLexiaIsDark.current
+    val okTint = if (isDark) StatusResolvedBright else StatusResolved
+    val errTint = if (isDark) StatusUrgentBright else StatusUrgent
+
     var pinInput by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf(false) }
 
@@ -85,8 +95,9 @@ fun SecurityDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Seguridad, Roles & Cuenta",
+                        fontFamily = CormorantGaramondFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp
+                        fontSize = 20.sp
                     )
                 }
                 IconButton(onClick = onDismiss) {
@@ -103,8 +114,9 @@ fun SecurityDialog(
             ) {
                 // Authenticated Google User & Role Card
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    border = LexiaCardBorder(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -133,12 +145,14 @@ fun SecurityDialog(
                     }
                 }
 
-                // Vault Status Card
+                // Vault Status Card (theme-aware)
+                val vaultAccent = if (isVaultUnlocked) okTint else errTint
                 Card(
                     colors = CardDefaults.cardColors(
-                        containerColor = if (isVaultUnlocked) Color(0xFFECFDF5) else Color(0xFFFEF2F2)
+                        containerColor = vaultAccent.copy(alpha = if (isDark) 0.16f else 0.10f)
                     ),
-                    shape = RoundedCornerShape(10.dp)
+                    border = BorderStroke(1.dp, vaultAccent.copy(alpha = 0.42f)),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -149,7 +163,7 @@ fun SecurityDialog(
                         Icon(
                             imageVector = if (isVaultUnlocked) Icons.Default.LockOpen else Icons.Default.Lock,
                             contentDescription = null,
-                            tint = if (isVaultUnlocked) Color(0xFF10B981) else Color(0xFFEF4444),
+                            tint = vaultAccent,
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
@@ -158,12 +172,12 @@ fun SecurityDialog(
                                 text = if (isVaultUnlocked) "Bóveda Judicial: DESBLOQUEADA" else "Bóveda Judicial: BLOQUEADA",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
-                                color = if (isVaultUnlocked) Color(0xFF065F46) else Color(0xFF991B1B)
+                                color = vaultAccent
                             )
                             Text(
                                 text = if (isVaultUnlocked) "Acceso seguro a expedientes y documentos." else "Ingrese su PIN para consultar actuaciones.",
                                 fontSize = 11.sp,
-                                color = if (isVaultUnlocked) Color(0xFF047857) else Color(0xFFB91C1C)
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -196,13 +210,13 @@ fun SecurityDialog(
                             }
                         }
                         if (pinError) {
-                            Text("PIN incorrecto.", fontSize = 11.sp, color = Color(0xFFEF4444))
+                            Text("PIN incorrecto.", fontSize = 11.sp, color = errTint)
                         }
                     }
                 } else {
                     OutlinedButton(
                         onClick = onLockVault,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEF4444)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = errTint),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -220,8 +234,9 @@ fun SecurityDialog(
                 )
 
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    border = LexiaCardBorder(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(10.dp)) {
@@ -267,7 +282,7 @@ fun SecurityDialog(
                                 text = msg,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (msg.contains("éxito")) Color(0xFF10B981) else Color(0xFFEF4444),
+                                color = if (msg.contains("éxito")) okTint else errTint,
                                 modifier = Modifier.padding(top = 4.dp)
                             )
                         }
@@ -276,7 +291,7 @@ fun SecurityDialog(
 
                 OutlinedButton(
                     onClick = onSignOut,
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEF4444)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = errTint),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(16.dp))

@@ -1,13 +1,16 @@
 package com.example.ui.screens
 
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,10 +27,10 @@ import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Gavel
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -37,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,16 +48,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.LawArticle
 import com.example.data.model.LegalField
+import com.example.ui.components.InstitutionalPhotoBanner
+import com.example.ui.components.LexiaCardBorder
+import com.example.ui.components.LexiaPhotoSlot
+import com.example.ui.theme.CormorantGaramondFamily
+import com.example.ui.theme.GoldMutedInk
+import com.example.ui.theme.GoldPrimary
+import com.example.ui.theme.GoldSoft
+import com.example.ui.theme.GoldTextInk
+import com.example.ui.theme.LineGoldSoft
+import com.example.ui.theme.LineWarm
+import com.example.ui.theme.LocalLexiaIsDark
 
 @Composable
 fun LawSearchScreen(
@@ -69,6 +84,9 @@ fun LawSearchScreen(
 ) {
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
+    val isDark = LocalLexiaIsDark.current
+    val borderColor = if (isDark) LineGoldSoft else LineWarm
+    val goldAccent = if (isDark) GoldSoft else GoldMutedInk
 
     Column(
         modifier = modifier
@@ -77,20 +95,21 @@ fun LawSearchScreen(
     ) {
         // Search header
         Surface(
-            tonalElevation = 2.dp,
+            tonalElevation = 0.dp,
             color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, borderColor),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = onSearchQueryChanged,
-                    placeholder = { Text("Buscar artículo, ley, código o palabra clave...") },
+                    placeholder = { Text("Buscar artículo, ley, código o palabra clave...", fontSize = 13.sp) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = goldAccent
                         )
                     },
                     trailingIcon = {
@@ -102,6 +121,10 @@ fun LawSearchScreen(
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = GoldPrimary,
+                        unfocusedBorderColor = borderColor
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("law_search_input")
@@ -119,20 +142,32 @@ fun LawSearchScreen(
                     FilterChip(
                         selected = selectedField == null,
                         onClick = { onFieldSelected(null) },
-                        label = { Text("Todos") },
+                        label = { Text("Todos", fontWeight = FontWeight.SemiBold) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            selectedContainerColor = GoldPrimary,
+                            selectedLabelColor = GoldTextInk
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selectedField == null,
+                            borderColor = borderColor,
+                            selectedBorderColor = GoldPrimary
                         )
                     )
                     LegalField.values().forEach { field ->
                         FilterChip(
                             selected = selectedField == field,
                             onClick = { onFieldSelected(if (selectedField == field) null else field) },
-                            label = { Text(field.displayName) },
+                            label = { Text(field.displayName, fontWeight = FontWeight.Medium) },
                             colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                selectedContainerColor = GoldPrimary,
+                                selectedLabelColor = GoldTextInk
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = selectedField == field,
+                                borderColor = borderColor,
+                                selectedBorderColor = GoldPrimary
                             )
                         )
                     }
@@ -157,7 +192,8 @@ fun LawSearchScreen(
             Text(
                 text = "Legislación Vigente Paraguay",
                 fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.primary
+                fontWeight = FontWeight.SemiBold,
+                color = goldAccent
             )
         }
 
@@ -168,6 +204,15 @@ fun LawSearchScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            item(key = "laws_library_banner") {
+                InstitutionalPhotoBanner(
+                    slot = LexiaPhotoSlot.LAWS_LIBRARY,
+                    eyebrow = "Catálogo normativo",
+                    title = "Leyes & Jurisprudencia del Paraguay",
+                    subtitle = "Constitución Nacional, Códigos vigentes y fallos CSJ",
+                    minHeight = 104.dp
+                )
+            }
             items(laws, key = { it.id }) { law ->
                 LawArticleCard(
                     law = law,
@@ -207,13 +252,17 @@ fun LawArticleCard(
     onClick: () -> Unit,
     onAskAi: () -> Unit
 ) {
+    val isDark = LocalLexiaIsDark.current
+    val goldAccent = if (isDark) GoldSoft else GoldMutedInk
+
     Card(
         onClick = onClick,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
+        border = LexiaCardBorder(),
         shape = RoundedCornerShape(14.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -224,45 +273,48 @@ fun LawArticleCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer
+                    color = GoldPrimary.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.32f))
                 ) {
                     Text(
                         text = law.articleNumber,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontSize = 11.sp,
+                        color = goldAccent,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                     )
                 }
 
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f)
+                    color = MaterialTheme.colorScheme.surfaceVariant
                 ) {
                     Text(
                         text = law.field.displayName,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Text(
                 text = law.title,
-                fontWeight = FontWeight.Bold,
-                fontSize = 15.sp,
+                fontFamily = CormorantGaramondFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 18.sp,
+                lineHeight = 22.sp,
                 color = MaterialTheme.colorScheme.onSurface
             )
 
             Text(
                 text = law.codeName,
                 fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+                color = goldAccent,
                 modifier = Modifier.padding(top = 2.dp)
             )
 
@@ -273,7 +325,7 @@ fun LawArticleCard(
                 fontSize = 13.sp,
                 maxLines = 3,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                lineHeight = 18.sp
+                lineHeight = 19.sp
             )
 
             if (!law.jurisprudenceQuote.isNullOrBlank()) {
@@ -281,25 +333,35 @@ fun LawArticleCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                        .padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Gavel,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = MaterialTheme.colorScheme.primary
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .fillMaxHeight()
+                            .background(GoldPrimary)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = law.jurisprudenceQuote,
-                        fontSize = 11.sp,
-                        fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                        maxLines = 2,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Gavel,
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                            tint = goldAccent
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = law.jurisprudenceQuote,
+                            fontSize = 11.sp,
+                            fontStyle = FontStyle.Italic,
+                            maxLines = 2,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 
@@ -308,14 +370,17 @@ fun LawArticleCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
-                TextButton(onClick = onAskAi) {
+                TextButton(
+                    onClick = onAskAi,
+                    colors = ButtonDefaults.textButtonColors(contentColor = goldAccent)
+                ) {
                     Icon(
                         imageVector = Icons.Default.Chat,
                         contentDescription = null,
                         modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Consultar con IA", fontSize = 11.sp)
+                    Text("Consultar con IA", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -329,6 +394,9 @@ fun LawArticleDetailDialog(
     onCopy: () -> Unit,
     onAskAi: () -> Unit
 ) {
+    val isDark = LocalLexiaIsDark.current
+    val goldAccent = if (isDark) GoldSoft else GoldMutedInk
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -341,8 +409,8 @@ fun LawArticleDetailDialog(
                     Text(
                         text = article.articleNumber,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 18.sp
+                        color = goldAccent,
+                        fontSize = 15.sp
                     )
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Default.Close, contentDescription = "Cerrar")
@@ -350,8 +418,9 @@ fun LawArticleDetailDialog(
                 }
                 Text(
                     text = article.title,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
+                    fontFamily = CormorantGaramondFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 20.sp
                 )
                 Text(
                     text = article.codeName,
@@ -370,7 +439,7 @@ fun LawArticleDetailDialog(
                     text = "Texto Legal:",
                     fontWeight = FontWeight.Bold,
                     fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.primary
+                    color = goldAccent
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
@@ -386,20 +455,21 @@ fun LawArticleDetailDialog(
                         text = "Jurisprudencia de la Corte Suprema de Justicia:",
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.primary
+                        color = goldAccent
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        border = BorderStroke(1.dp, GoldPrimary.copy(alpha = 0.25f)),
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = article.jurisprudenceQuote,
                             fontSize = 12.sp,
-                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                            fontStyle = FontStyle.Italic,
                             lineHeight = 18.sp,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(10.dp)
                         )
                     }
@@ -407,7 +477,13 @@ fun LawArticleDetailDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onAskAi) {
+            Button(
+                onClick = onAskAi,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = GoldPrimary,
+                    contentColor = GoldTextInk
+                )
+            ) {
                 Icon(Icons.Default.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Preguntar a IA")
